@@ -43,7 +43,6 @@ class MasterAdkAgentExecutor(AgentExecutor):
 
         user_content = adk_types.UserContent(parts=user_input_parts)
 
-
         user_content = adk_types.UserContent(parts=user_input_parts)
 
         session = await self._ensure_adk_session(session_id)

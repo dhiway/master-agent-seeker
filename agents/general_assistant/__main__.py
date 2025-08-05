@@ -31,6 +31,7 @@ load_dotenv()
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+
 @click.command()
 @click.option(
     "--host",
@@ -50,32 +51,38 @@ logger = logging.getLogger(__name__)
 def main(host: str, port: int) -> None:
     """Runs the General ADK Agent as an A2A service."""
 
-
     # Define AgentCard for General Assistant
     general_assistant_skill = AgentSkill(
-    id="blue_collar_job_support",
-    name="General Assistant for Job Seekers",
-    description="Provides support to blue-collar job seekers by helping with job search, interview preparation, skill development, and confidence building.",
-    tags=["blue-collar", "job search", "interview", "career help", "skills", "guidance"],
-    examples=[
-        "How can I find a delivery job near me?",
-        "I want to switch from cleaning to factory work. What can I do?",
-        "Can you help me prepare for a security guard interview?",
-        "What jobs can I do without a resume?",
-        "Where can I learn plumbing or electrical skills?",
-    ],
-)
+        id="blue_collar_job_support",
+        name="General Assistant for Job Seekers",
+        description="Provides support to blue-collar job seekers by helping with job search, interview preparation, skill development, and confidence building.",
+        tags=[
+            "blue-collar",
+            "job search",
+            "interview",
+            "career help",
+            "skills",
+            "guidance",
+        ],
+        examples=[
+            "How can I find a delivery job near me?",
+            "I want to switch from cleaning to factory work. What can I do?",
+            "Can you help me prepare for a security guard interview?",
+            "What jobs can I do without a resume?",
+            "Where can I learn plumbing or electrical skills?",
+        ],
+    )
 
     agent_card = AgentCard(
-    name="General Assistant Agent",
-    description="A helpful and friendly assistant focused on blue-collar job seekers. Offers guidance for job finding, interview readiness, and skill-building.",
-    url=f"http://{host}:{port}/",
-    version="1.0.0",
-    defaultInputModes=["text"],
-    defaultOutputModes=["text"],
-    capabilities=AgentCapabilities(streaming=False, pushNotifications=False),
-    skills=[general_assistant_skill],
-)
+        name="General Assistant Agent",
+        description="A helpful and friendly assistant focused on blue-collar job seekers. Offers guidance for job finding, interview readiness, and skill-building.",
+        url=f"http://{host}:{port}/",
+        version="1.0.0",
+        defaultInputModes=["text"],
+        defaultOutputModes=["text"],
+        capabilities=AgentCapabilities(streaming=False, pushNotifications=False),
+        skills=[general_assistant_skill],
+    )
 
     try:
         # Create the actual ADK Agent

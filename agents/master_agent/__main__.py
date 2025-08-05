@@ -49,7 +49,9 @@ def main(host: str, port: int) -> None:
 
     async def start_server():
         if not os.getenv("GOOGLE_API_KEY"):
-            logger.warning("GOOGLE_API_KEY environment variable not set. The Master agent might fail to initialize.")
+            logger.warning(
+                "GOOGLE_API_KEY environment variable not set. The Master agent might fail to initialize."
+            )
 
         orchestration_skill = AgentSkill(
             id="orchestrate_workflows",
@@ -58,13 +60,19 @@ def main(host: str, port: int) -> None:
                 "Understands blue-collar job seeker requests and delegates tasks like resume creation, job discovery, "
                 "skill verification, and language assistance to specialized sub-agents using the delegate_task_sync tool."
             ),
-            tags=["blue-collar", "job-seeking", "delegation", "multi-agent", "worker-support"],
+            tags=[
+                "blue-collar",
+                "job-seeking",
+                "delegation",
+                "multi-agent",
+                "worker-support",
+            ],
             examples=[
                 "Find delivery jobs in Bangalore",
                 "Build a resume for a warehouse worker",
                 "Translate a job application to Hindi",
                 "Suggest training programs for drivers",
-                "Apply to local housekeeping roles via agent"
+                "Apply to local housekeeping roles via agent",
             ],
         )
 
@@ -110,7 +118,9 @@ def main(host: str, port: int) -> None:
             logger.info(f"🌟 Starting Master Agent A2A Server on port {port}")
             logger.info(f"Agent Name: {agent_card.name}, Version: {agent_card.version}")
             for skill in agent_card.skills:
-                logger.info(f"  Skill: {skill.name} (ID: {skill.id}, Tags: {skill.tags})")
+                logger.info(
+                    f"  Skill: {skill.name} (ID: {skill.id}, Tags: {skill.tags})"
+                )
 
             # config = uvicorn.Config(app=a2a_app.build(), host=host, port=port)
             # server = uvicorn.Server(config)
@@ -128,11 +138,13 @@ def main(host: str, port: int) -> None:
             server = uvicorn.Server(config)
             await server.serve()
 
-
         except Exception as e:
-            logger.error(f"Failed to initialize Master Agent components: {e}", exc_info=True)
+            logger.error(
+                f"Failed to initialize Master Agent components: {e}", exc_info=True
+            )
 
     asyncio.run(start_server())
+
 
 if __name__ == "__main__":
     main()

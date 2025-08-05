@@ -83,7 +83,6 @@ async def _execute_and_poll_task(client: A2AClient, query: str, test_name: str) 
         print("Received non-success or invalid result from send_message. Aborting.")
         return
 
-
     agent_reply_data = send_response.result
 
     # FIXED: Correct task_id extraction using .id instead of .taskId

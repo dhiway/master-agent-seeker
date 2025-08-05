@@ -1,0 +1,140 @@
+{
+	"info": {
+		"_postman_id": "4cd94cb8-a922-47c3-bf83-248383de2b18",
+		"name": "Master Agent",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+		"_exporter_id": "37951187",
+		"_collection_link": "https://sunbird-vm.postman.co/workspace/Dhiway~48b8ac45-26e8-4086-a72a-b05051b832cc/collection/37951187-4cd94cb8-a922-47c3-bf83-248383de2b18?action=share&source=collection_link&creator=37951187"
+	},
+	"item": [
+		{
+			"name": "sample request",
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Content-Type",
+						"value": "application/json",
+						"type": "text"
+					},
+					{
+						"key": "Accept",
+						"value": "application/json",
+						"type": "text"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"method\": \"message/send\",\n  \"params\": {\n    \"message\": {\n      \"messageId\": \"msg-002\",\n      \"role\": \"user\",\n      \"parts\": [\n        {\n          \"text\": \"Can you tell me what kinds of jobs you can help me with?\"\n        }\n      ]\n    }\n  },\n  \"id\": \"1\"\n}\n",
+					"options": {
+						"raw": {
+							"language": "json"
+						}
+					}
+				},
+				"url": {
+					"raw": "{{PROD_URL}}",
+					"host": [
+						"{{PROD_URL}}"
+					]
+				}
+			},
+			"response": [
+				{
+					"name": "eg",
+					"originalRequest": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "Accept",
+								"value": "application/json",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"method\": \"message/send\",\n  \"params\": {\n    \"message\": {\n      \"messageId\": \"msg-002\",\n      \"role\": \"user\",\n      \"parts\": [\n        {\n          \"text\": \"Can you tell me what kinds of jobs you can help me with?\"\n        }\n      ]\n    }\n  },\n  \"id\": \"1\"\n}\n",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{PROD_URL}}",
+							"host": [
+								"{{PROD_URL}}"
+							]
+						}
+					},
+					"status": "OK",
+					"code": 200,
+					"_postman_previewlanguage": null,
+					"header": [
+						{
+							"key": "Server",
+							"value": "nginx/1.24.0 (Ubuntu)"
+						},
+						{
+							"key": "Date",
+							"value": "Tue, 05 Aug 2025 08:52:55 GMT"
+						},
+						{
+							"key": "Content-Type",
+							"value": "application/json"
+						},
+						{
+							"key": "Content-Length",
+							"value": "1431"
+						},
+						{
+							"key": "Connection",
+							"value": "keep-alive"
+						}
+					],
+					"cookie": [],
+					"body": "{\n    \"id\": \"1\",\n    \"jsonrpc\": \"2.0\",\n    \"result\": {\n        \"artifacts\": [\n            {\n                \"artifactId\": \"cbfe555c-940a-496f-994e-bf5fb4d7602d\",\n                \"parts\": [\n                    {\n                        \"kind\": \"text\",\n                        \"text\": \"I'm the Master Agent for Job Seekers! I can help you with a wide range of job-related tasks by coordinating with various specialized agents. For example, I can help you:\\n\\n*   **Find job openings**: I can search for jobs based on your preferences, skills, and location.\\n*   **Build your resume and profile**: I can help you create or improve your resume, cover letters, and online professional profiles.\\n*   **Develop your skills**: I can suggest skills to learn and provide resources to help you upskill or reskill.\\n*   **Prepare for interviews**: I can offer tips, practice questions, and guidance on how to present yourself effectively.\\n*   **Explore career paths**: I can help you understand different industries and roles to find a career that suits you.\\n\\nTell me what you're looking for, and I'll find the right agent to assist you!\"\n                    }\n                ]\n            }\n        ],\n        \"contextId\": \"e5aa43ae-660d-4dca-b7f9-a5c19ab3e77c\",\n        \"history\": [\n            {\n                \"contextId\": \"e5aa43ae-660d-4dca-b7f9-a5c19ab3e77c\",\n                \"kind\": \"message\",\n                \"messageId\": \"msg-002\",\n                \"parts\": [\n                    {\n                        \"kind\": \"text\",\n                        \"text\": \"Can you tell me what kinds of jobs you can help me with?\"\n                    }\n                ],\n                \"role\": \"user\",\n                \"taskId\": \"d19e8137-e9e0-4cf1-a757-f19b6a5b5bf4\"\n            }\n        ],\n        \"id\": \"d19e8137-e9e0-4cf1-a757-f19b6a5b5bf4\",\n        \"kind\": \"task\",\n        \"status\": {\n            \"state\": \"completed\",\n            \"timestamp\": \"2025-08-05T08:52:55.921012+00:00\"\n        }\n    }\n}"
+				}
+			]
+		}
+	],
+	"event": [
+		{
+			"listen": "prerequest",
+			"script": {
+				"type": "text/javascript",
+				"packages": {},
+				"exec": [
+					""
+				]
+			}
+		},
+		{
+			"listen": "test",
+			"script": {
+				"type": "text/javascript",
+				"packages": {},
+				"exec": [
+					""
+				]
+			}
+		}
+	],
+	"variable": [
+		{
+			"key": "LOCAL_URL",
+			"value": "localhost:8001",
+			"type": "string"
+		},
+		{
+			"key": "PROD_URL",
+			"value": "https://master-agent-onest.dhiway.net",
+			"type": "string"
+		}
+	]
+}
