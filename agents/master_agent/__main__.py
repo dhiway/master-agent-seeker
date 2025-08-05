@@ -57,7 +57,7 @@ def main(host: str, port: int) -> None:
             id="orchestrate_workflows",
             name="Orchestrate Multi-Agent Workflows",
             description=(
-                "Understands blue-collar job seeker requests and delegates tasks like resume creation, job discovery, "
+                "Understands blue-collar job seeker requests and delegates tasks like profile creation, job discovery, "
                 "skill verification, and language assistance to specialized sub-agents using the delegate_task_sync tool."
             ),
             tags=[
@@ -81,10 +81,10 @@ def main(host: str, port: int) -> None:
             name="Master Agent Orchestrator",
             description=(
                 "A master agent that helps individuals find and apply for blue-collar jobs by orchestrating task delegation "
-                "to specialized agents. It coordinates job searches, resume creation, translation, and training recommendations "
+                "to specialized agents. It coordinates job searches, profile creation, translation, and training recommendations "
                 "through dynamic multi-agent workflows."
             ),
-            url=f"http://{host}:{port}/",
+            url=f"{os.getenv("MASTER_AGENT_A2A_URL")}",
             version="1.0.0",
             defaultInputModes=["text"],
             defaultOutputModes=["text"],

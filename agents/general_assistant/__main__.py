@@ -76,7 +76,7 @@ def main(host: str, port: int) -> None:
     agent_card = AgentCard(
         name="General Assistant Agent",
         description="A helpful and friendly assistant focused on blue-collar job seekers. Offers guidance for job finding, interview readiness, and skill-building.",
-        url=f"http://{host}:{port}/",
+        url=f"{os.getenv("GENERAL_ASSISTANT_A2A_URL")}",
         version="1.0.0",
         defaultInputModes=["text"],
         defaultOutputModes=["text"],
