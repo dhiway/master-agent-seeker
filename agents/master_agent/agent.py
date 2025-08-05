@@ -2,7 +2,8 @@
 # pylint: disable=logging-fstring-interpolation
 import asyncio
 import json
-import os
+
+# import os
 import uuid
 
 from typing import Any
@@ -23,13 +24,18 @@ from master_agent.remote_agent_connection import (
     RemoteAgentConnections,
     TaskUpdateCallback,
 )
+import logging
 from dotenv import load_dotenv
 from google.adk import Agent
 from google.adk.agents.callback_context import CallbackContext
 from google.adk.agents.readonly_context import ReadonlyContext
 from google.adk.tools.tool_context import ToolContext
+from config import SUB_AGENT_URLS, MASTER_AGENT_MODEL
 
 load_dotenv()
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 
 def convert_part(part: Part, tool_context: ToolContext):
@@ -101,9 +107,13 @@ class RoutingAgent:
                     self.remote_agent_connections[card.name] = remote_connection
                     self.cards[card.name] = card
                 except httpx.ConnectError as e:
-                    print(f"ERROR: Failed to get agent card from {address}: {e}")
+                    logging.error(
+                        f"ERROR: Failed to get agent card from {address}: {e}"
+                    )
                 except Exception as e:  # Catch other potential errors
-                    print(f"ERROR: Failed to initialize connection for {address}: {e}")
+                    logging.error(
+                        f"ERROR: Failed to initialize connection for {address}: {e}"
+                    )
 
         # Populate self.agents using the logic from original __init__ (via list_remote_agents)
         agent_info = []
@@ -125,7 +135,7 @@ class RoutingAgent:
     def create_agent(self) -> Agent:
         """Create an instance of the RoutingAgent."""
         return Agent(
-            model="gemini-2.5-flash-lite",
+            model=MASTER_AGENT_MODEL,
             name="master_agent",
             instruction=self.root_instruction,
             before_model_callback=self.before_model_callback,
@@ -168,8 +178,9 @@ class RoutingAgent:
 
         remote_agent_info = []
         for card in self.cards.values():
-            print(f"Found agent card: {card.model_dump(exclude_none=True)}")
-            print("=" * 100)
+            logging.info("=" * 100)
+            logging.info(f"Found agent card: {card.model_dump(exclude_none=True)}")
+            logging.info("=" * 100)
             remote_agent_info.append(
                 {"name": card.name, "description": card.description}
             )
@@ -224,17 +235,17 @@ class RoutingAgent:
         send_response: SendMessageResponse = await client.send_message(
             message_request=message_request
         )
-        print(
+        logging.info(
             "send_response",
             send_response.model_dump_json(exclude_none=True, indent=2),
         )
 
         if not isinstance(send_response.root, SendMessageSuccessResponse):
-            print("received non-success response. Aborting get task ")
+            logging.warning("received non-success response. Aborting get task ")
             return None
 
         if not isinstance(send_response.root.result, Task):
-            print("received non-task response. Aborting get task ")
+            logging.warning("received non-task response. Aborting get task ")
             return None
 
         # ✅ Save task ID per agent for follow-up
@@ -251,15 +262,17 @@ class RoutingAgent:
 async def create_master_agent() -> Agent:
     """Asynchronously creates and initializes the RoutingAgent from AGENT_URLS."""
 
-    raw = os.getenv("AGENT_URLS", "[]")
-    try:
-        urls = json.loads(raw)
-        if not (isinstance(urls, list) and all(isinstance(u, str) for u in urls)):
-            raise ValueError
-    except Exception:
-        raise ValueError(
-            f"Invalid AGENT_URLS format: {raw} — expected a JSON-style list of strings"
-        )
+    # raw = os.getenv("AGENT_URLS", "[]")
+    # try:
+    #     urls = json.loads(raw)
+    #     if not (isinstance(urls, list) and all(isinstance(u, str) for u in urls)):
+    #         raise ValueError
+    # except Exception:
+    #     raise ValueError(
+    #         f"Invalid AGENT_URLS format: {raw} — expected a JSON-style list of strings"
+    #     )
 
-    routing_agent_instance = await RoutingAgent.create(remote_agent_addresses=urls)
+    routing_agent_instance = await RoutingAgent.create(
+        remote_agent_addresses=SUB_AGENT_URLS
+    )
     return routing_agent_instance.create_agent()

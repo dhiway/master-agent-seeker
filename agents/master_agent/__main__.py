@@ -21,6 +21,7 @@ from google.adk.sessions import InMemorySessionService
 
 from master_agent.agent import create_master_agent
 from master_agent.agent_executor import MasterAdkAgentExecutor
+from config import A2A_MASTER_AGENT_PORT, MASTER_AGENT_A2A_URL, A2A_MASTER_HOST
 
 # Load environment variables from .env file
 load_dotenv()
@@ -33,13 +34,13 @@ logger = logging.getLogger(__name__)
 @click.command()
 @click.option(
     "--host",
-    default=os.getenv("A2A_MASTER_HOST", "0.0.0.0"),
+    default=A2A_MASTER_HOST,
     show_default=True,
     help="Host for the Master agent server.",
 )
 @click.option(
     "--port",
-    default=int(os.getenv("A2A_MASTER_PORT", 8001)),
+    default=A2A_MASTER_AGENT_PORT,
     show_default=True,
     type=int,
     help="Port for the Master agent server.",
@@ -84,7 +85,7 @@ def main(host: str, port: int) -> None:
                 "to specialized agents. It coordinates job searches, profile creation, translation, and training recommendations "
                 "through dynamic multi-agent workflows."
             ),
-            url=f"{os.getenv("MASTER_AGENT_A2A_URL")}",
+            url=MASTER_AGENT_A2A_URL,
             version="1.0.0",
             defaultInputModes=["text"],
             defaultOutputModes=["text"],
@@ -128,10 +129,9 @@ def main(host: str, port: int) -> None:
             # Build and inspect the app
             app = a2a_app.build()
 
-            # ✅ Debug: Print all mounted routes
-            print("\n✅ Registered Routes:")
+            logging.debug("\n✅ Registered Routes:")
             for route in app.routes:
-                print(f"-> {route.path} ({route.methods})")
+                logging.debug(f"-> {route.path} ({route.methods})")
 
             # Start server
             config = uvicorn.Config(app=app, host=host, port=port)

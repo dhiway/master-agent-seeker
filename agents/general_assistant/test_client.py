@@ -19,9 +19,11 @@ from a2a.types import (
     TaskQueryParams,
 )
 from dotenv import load_dotenv
+import logging
 
-# Load environment variables from .env
 load_dotenv()
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 AGENT_URL = os.getenv("GENERAL_ASSISTANT_A2A_URL", "http://localhost:8002")
 
@@ -44,33 +46,33 @@ def create_send_message_payload(
 
 
 def print_json_response(response: Any, description: str) -> None:
-    print(f"--- {description} ---")
+    logging.info(f"--- {description} ---")
     try:
         if hasattr(response, "model_dump_json"):
-            print(response.model_dump_json(exclude_none=True))
+            logging.info(response.model_dump_json(exclude_none=True))
         elif hasattr(response, "root") and hasattr(response.root, "model_dump_json"):
-            print(response.root.model_dump_json(exclude_none=True))
+            logging.info(response.root.model_dump_json(exclude_none=True))
         elif hasattr(response, "dict"):
-            print(response.dict(exclude_none=True))
+            logging.info(response.dict(exclude_none=True))
         else:
-            print(str(response))
+            logging.info(str(response))
         print()
     except Exception as e:
-        print(f"Error printing response: {e}")
-        print(str(response))
+        logging.error(f"Error printing response: {e}")
+        logging.error(str(response))
         print()
 
 
 async def _execute_and_poll_task(client: A2AClient, query: str, test_name: str) -> None:
-    print(f"\n--- Starting Test: {test_name} ---")
-    print(f"Query: {query}")
+    logging.info(f"\n--- Starting Test: {test_name} ---")
+    logging.info(f"Query: {query}")
 
     send_payload = create_send_message_payload(text=query)
     request = SendMessageRequest(
         id=str(uuid4()), params=MessageSendParams(**send_payload)
     )
 
-    print("\n--- Sending Task ---")
+    logging.info("\n--- Sending Task ---")
     send_response: SendMessageResponse = await client.send_message(request)
     print_json_response(send_response, f"Send Task Response ({test_name})")
 
@@ -80,7 +82,9 @@ async def _execute_and_poll_task(client: A2AClient, query: str, test_name: str) 
         or not isinstance(send_response.result, (dict,))
         or "id" not in send_response.result
     ):
-        print("Received non-success or invalid result from send_message. Aborting.")
+        logging.warning(
+            "Received non-success or invalid result from send_message. Aborting."
+        )
         return
 
     agent_reply_data = send_response.result
@@ -88,15 +92,15 @@ async def _execute_and_poll_task(client: A2AClient, query: str, test_name: str) 
     # FIXED: Correct task_id extraction using .id instead of .taskId
     extracted_task_id: str | None = getattr(agent_reply_data, "id", None)
     if not extracted_task_id:
-        print("Could not extract taskId from the agent's reply. Aborting.")
+        logging.info("Could not extract taskId from the agent's reply. Aborting.")
         print_json_response(
             agent_reply_data, "Agent's reply (send_response.result) for debugging"
         )
         return
 
     task_id: str = extracted_task_id
-    print(f"Task ID (from agent reply): {task_id}")
-    print("\n--- Querying Task Status ---")
+    logging.info(f"Task ID (from agent reply): {task_id}")
+    logging.info("\n--- Querying Task Status ---")
 
     max_retries = 10
     retry_delay = 2  # seconds
@@ -113,49 +117,51 @@ async def _execute_and_poll_task(client: A2AClient, query: str, test_name: str) 
             actual_task_result = get_response.result
             if actual_task_result.status:
                 task_status = actual_task_result.status.state
-                print(f"Task State: {task_status}")
+                logging.info(f"Task State: {task_status}")
                 if task_status in ["completed", "failed"]:
                     if task_status == "completed" and actual_task_result.artifacts:
-                        print("\n--- Final Artifacts ---")
+                        logging.info("\n--- Final Artifacts ---")
                         for i, artifact_item in enumerate(actual_task_result.artifacts):
                             if isinstance(artifact_item, dict):
                                 parts_list = artifact_item.get("parts")
                                 if isinstance(parts_list, list):
                                     for j, part_data in enumerate(parts_list):
                                         if isinstance(part_data, dict):
-                                            print(f"  Artifact {i}, Part {j}:")
+                                            logging.info(f"  Artifact {i}, Part {j}:")
                                             for key, value in part_data.items():
-                                                print(f"    {key}: {value}")
+                                                logging.info(f"    {key}: {value}")
                                         else:
-                                            print(
+                                            logging.info(
                                                 f"  Artifact {i}, Part {j} (unexpected item type): {part_data}"
                                             )
                                 else:
-                                    print(
+                                    logging.info(
                                         f"  Artifact {i} (no 'parts' list or not a list): {artifact_item}"
                                     )
                             else:
-                                print(
+                                logging.info(
                                     f"  Artifact {i} (unexpected type, not a dict): {artifact_item}"
                                 )
-                        print("✅ Test complete.")
+                        logging.info("✅ Test complete.")
                     elif task_status == "failed" and actual_task_result.status.message:
-                        print(f"❌ Task Failed: {actual_task_result.status.message}")
+                        logging.info(
+                            f"❌ Task Failed: {actual_task_result.status.message}"
+                        )
                     break
             else:
-                print("GetTaskResponse result did not contain status.")
+                logging.info("GetTaskResponse result did not contain status.")
         else:
-            print(
+            logging.info(
                 "GetTaskResponse was not successful or did not contain expected result structure."
             )
 
         if attempt < max_retries - 1 and task_status not in ["completed", "failed"]:
-            print(f"Task not final, retrying in {retry_delay}s...")
+            logging.info(f"Task not final, retrying in {retry_delay}s...")
             await asyncio.sleep(retry_delay)
         elif task_status in ["completed", "failed"]:
             break
         else:
-            print("Max retries reached, task did not complete.")
+            logging.info("Max retries reached, task did not complete.")
             break
 
 
@@ -176,24 +182,24 @@ async def run_general_assistant_skill_suggestion_test(client: A2AClient) -> None
 
 
 async def main() -> None:
-    print(f"Connecting to General Agent at {AGENT_URL}...")
+    logging.info(f"Connecting to General Agent at {AGENT_URL}...")
     try:
         async with httpx.AsyncClient(timeout=60.0) as httpx_client:
             client = A2AClient(httpx_client=httpx_client, url=AGENT_URL)
 
-            print("Connection successful.")
+            logging.info("Connection successful.")
 
             await run_general_assistant_job_search_test(client)
             await run_general_assistant_skill_suggestion_test(client)
 
     except httpx.ConnectError as e:
-        print(
+        logging.error(
             f"\n❌ Connection error: Could not connect to agent at {AGENT_URL}. Ensure the server is running."
         )
-        print(f"Details: {e}")
+        logging.error(f"Details: {e}")
         traceback.print_exc()
     except Exception as e:
-        print(f"\n❌ An unexpected error occurred: {e}")
+        logging.error(f"\n❌ An unexpected error occurred: {e}")
         traceback.print_exc()
 
 

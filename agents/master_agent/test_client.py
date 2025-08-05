@@ -1,11 +1,9 @@
-# general_agent/test_client.py
-
 import asyncio
-import os
 import traceback
 from typing import Any, Dict
 from uuid import uuid4
-
+import os
+from a2a.types import Message
 import httpx
 from a2a.client import A2AClient
 from a2a.types import (
@@ -22,25 +20,19 @@ from dotenv import load_dotenv
 
 # Load environment variables from .env
 load_dotenv()
-
-AGENT_URL = os.getenv("HOST_AGENT_A2A_URL", "http://localhost:8001")
+MASTER_AGENT_A2A_URL = os.getenv("MASTER_AGENT_A2A_URL", "http://localhost:8001")
 
 
 def create_send_message_payload(
     text: str, task_id: str | None = None, context_id: str | None = None
-) -> Dict[str, Any]:
-    payload: Dict[str, Any] = {
-        "message": {
-            "role": "user",
-            "parts": [{"text": text}],
-            "messageId": uuid4().hex,
-        },
-    }
-    if task_id:
-        payload["message"]["taskId"] = task_id
-    if context_id:
-        payload["message"]["contextId"] = context_id
-    return payload
+) -> Message:
+    return Message(
+        role="user",
+        parts=[{"text": text}],
+        messageId=uuid4().hex,
+        taskId=task_id,
+        contextId=context_id,
+    )
 
 
 def print_json_response(response: Any, description: str) -> None:
@@ -65,9 +57,9 @@ async def _execute_and_poll_task(client: A2AClient, query: str, test_name: str) 
     print(f"\n--- Starting Test: {test_name} ---")
     print(f"Query: {query}")
 
-    send_payload = create_send_message_payload(text=query)
+    send_message = create_send_message_payload(text=query)
     request = SendMessageRequest(
-        id=str(uuid4()), params=MessageSendParams(**send_payload)
+        id=str(uuid4()), params=MessageSendParams(message=send_message)
     )
 
     print("\n--- Sending Task ---")
@@ -159,36 +151,36 @@ async def _execute_and_poll_task(client: A2AClient, query: str, test_name: str) 
             break
 
 
-async def run_general_assistant_job_search_test(client: A2AClient) -> None:
+async def run_general_assistant_discovery_test(client: A2AClient) -> None:
     await _execute_and_poll_task(
         client,
-        "I’m looking for a delivery or factory job. Can you help?",
-        "General Assistant Job Search Test",
+        "What sub-agents do you have?",
+        "General Assistant Agent Discovery Test",
     )
 
 
-async def run_general_assistant_skill_suggestion_test(client: A2AClient) -> None:
+async def run_general_assistant_capabilities_test(client: A2AClient) -> None:
     await _execute_and_poll_task(
         client,
-        "What kind of skills can I learn to get better blue-collar job opportunities?",
-        "General Assistant Skill Suggestion Test",
+        "What tasks can you perform?",
+        "General Assistant Capability Discovery Test",
     )
 
 
 async def main() -> None:
-    print(f"Connecting to General Agent at {AGENT_URL}...")
+    print(f"Connecting to General Agent at {MASTER_AGENT_A2A_URL}...")
     try:
         async with httpx.AsyncClient(timeout=60.0) as httpx_client:
-            client = A2AClient(httpx_client=httpx_client, url=AGENT_URL)
+            client = A2AClient(httpx_client=httpx_client, url=MASTER_AGENT_A2A_URL)
 
             print("Connection successful.")
 
-            await run_general_assistant_job_search_test(client)
-            await run_general_assistant_skill_suggestion_test(client)
+            await run_general_assistant_discovery_test(client)
+            await run_general_assistant_capabilities_test(client)
 
     except httpx.ConnectError as e:
         print(
-            f"\n❌ Connection error: Could not connect to agent at {AGENT_URL}. Ensure the server is running."
+            f"\n❌ Connection error: Could not connect to agent at {MASTER_AGENT_A2A_URL}. Ensure the server is running."
         )
         print(f"Details: {e}")
         traceback.print_exc()
