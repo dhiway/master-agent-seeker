@@ -25,6 +25,7 @@ from demo_agent.agent_executor import DemoADKAgentExecutor
 
 # Load environment variables from .env file
 load_dotenv()
+from config import DEMO_AGENT_A2A_URL,A2A_DEMO_JOB_APPLY_AGENT_PORT,A2A_DEMO_HOST
 
 # Basic logging configuration
 logging.basicConfig(level=logging.INFO)
@@ -35,14 +36,14 @@ logger = logging.getLogger(__name__)
 @click.option(
     "--host",
     "host",
-    default=os.getenv("A2A_DEMO_JOB_APPLY_AGENT_HOST", "localhost"),
+    default=A2A_DEMO_HOST,
     show_default=True,
     help="Host for the Demo Job Apply Agent server.",
 )
 @click.option(
     "--port",
     "port",
-    default=int(os.getenv("A2A_DEMO_JOB_APPLY_AGENT_PORT", 8010)),
+    default=A2A_DEMO_JOB_APPLY_AGENT_PORT,
     show_default=True,
     type=int,
     help="Port for the Demo Job Apply Agent server.",
@@ -72,7 +73,7 @@ def main(host: str, port: int) -> None:
     agent_card = AgentCard(
         name="Demo Job Apply Agent",
         description="An agent that guides users through a simulated job application process by asking questions and filling out a structured form.",
-        url=f"{os.getenv('DEMO_JOB_APPLY_AGENT_A2A_URL', f'http://{host}:{port}')}",
+        url=DEMO_AGENT_A2A_URL,
         version="1.0.0",
         defaultInputModes=["text"],
         defaultOutputModes=["text"],

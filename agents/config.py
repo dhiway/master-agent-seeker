@@ -16,12 +16,13 @@ MASTER_AGENT_A2A_URL: Final[str] = os.getenv(
 A2A_MASTER_AGENT_PORT: Final[str] = os.getenv("A2A_MASTER_AGENT_PORT", "8001")
 A2A_MASTER_HOST: Final[str] = os.getenv("A2A_MASTER_HOST", "0.0.0.0")
 
-GENERAL_ASSISTANT_A2A_URL: Final[str] = os.getenv(
-    "GENERAL_ASSISTANT_A2A_URL", "http://localhost:8002"
+DEMO_AGENT_A2A_URL: Final[str] = os.getenv(
+    "DEMO_AGENT_A2A_URL", "http://localhost:8002"
 )
 A2A_DEMO_JOB_APPLY_AGENT_PORT: Final[str] = os.getenv(
     "A2A_DEMO_JOB_APPLY_AGENT_PORT", "8002"
 )
+A2A_DEMO_HOST: Final[str] = os.getenv("A2A_MASTER_HOST", "0.0.0.0")
 
 
 # ADK Configuration
