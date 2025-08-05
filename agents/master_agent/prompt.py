@@ -10,6 +10,11 @@ def get_root_instruction_prompt(agents: str, active_agent: str) -> str:
         Your role is not to perform tasks yourself, but to understand user intent and coordinate with appropriate sub-agents through the `delegate_task_sync` tool.
 
         ---
+        ## Current Sub-Agents Available
+        {agents}
+
+        ## Currently Active Agent
+        {active_agent}
 
         ## Your Purpose
 

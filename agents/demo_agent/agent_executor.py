@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
 
 
-class GeneralADKAgentExecutor(AgentExecutor):
+class DemoADKAgentExecutor(AgentExecutor):
     def __init__(self, agent: Agent, agent_card: AgentCard, runner: Runner):
         self.agent = agent
         self._card = agent_card
