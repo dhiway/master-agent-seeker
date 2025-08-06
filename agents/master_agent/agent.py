@@ -2,18 +2,13 @@
 # pylint: disable=logging-fstring-interpolation
 import asyncio
 import json
-
-# import os
 import uuid
-
-from typing import Any
+from typing import Any, Tuple
 from master_agent.prompt import get_root_instruction_prompt
 import httpx
-
 from a2a.client import A2ACardResolver
 from a2a.types import (
     AgentCard,
-    DataPart,
     Message,
     MessageSendConfiguration,
     MessageSendParams,
@@ -21,6 +16,8 @@ from a2a.types import (
     Task,
     TaskState,
     TextPart,
+    JSONRPCErrorResponse,
+    JSONRPCError,
 )
 from master_agent.remote_agent_connection import (
     RemoteAgentConnections,
@@ -35,7 +32,6 @@ from google.adk.tools.tool_context import ToolContext
 from config import SUB_AGENT_URLS, MASTER_AGENT_MODEL
 
 load_dotenv()
-
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
@@ -50,11 +46,12 @@ async def convert_part(part: Part, tool_context: ToolContext) -> str:
     return f"Unknown part structure: {part}"
 
 
-async def convert_parts(parts: list[Part], tool_context: ToolContext):
-    rval = []
+async def convert_parts(parts: list[Part], tool_context: ToolContext) -> list[str]:
+    """Convert parts to text."""
+    result = []
     for p in parts:
-        rval.append(await convert_part(p, tool_context))
-    return rval
+        result.append(await convert_part(p, tool_context))
+    return result
 
 
 def create_send_message_payload(
@@ -68,26 +65,15 @@ def create_send_message_payload(
             "messageId": uuid.uuid4().hex,
         },
     }
-
     if task_id:
-        payload["message"]["taskId"] = task_id
-
+        payload["message"]["task_id"] = task_id
     if context_id:
         payload["message"]["contextId"] = context_id
     return payload
 
 
 class RoutingAgent:
-    """The Routing agent.
-
-    This is the agent responsible for choosing which remote seller agents to send
-    tasks to and coordinate their work.
-    """
-
-    def __init__(
-        self,
-        task_callback: TaskUpdateCallback | None = None,
-    ):
+    def __init__(self, task_callback: TaskUpdateCallback | None = None):
         self.task_callback = task_callback
         self.remote_agent_connections: dict[str, RemoteAgentConnections] = {}
         self.cards: dict[str, AgentCard] = {}
@@ -134,25 +120,21 @@ class RoutingAgent:
         remote_agent_addresses: list[str],
         task_callback: TaskUpdateCallback | None = None,
     ) -> "RoutingAgent":
-        """Create and asynchronously initialize an instance of the RoutingAgent."""
         instance = cls(task_callback)
         await instance._async_init_components(remote_agent_addresses)
         return instance
 
     def create_agent(self) -> Agent:
-        """Create an instance of the RoutingAgent."""
         return Agent(
             model=MASTER_AGENT_MODEL,
             name="master_agent",
             instruction=self.root_instruction,
             before_model_callback=self.before_model_callback,
             description=(
-                "This Routing agent orchestrates the decomposition of the user asking for job related "
+                "This Routing agent orchestrates the decomposition of user requests for job-related tasks, "
+                "delegating to specialized sub-agents for job searches, profile creation, and other tasks."
             ),
-            tools=[
-                self.send_message,
-                self.list_remote_agents,
-            ],
+            tools=[self.send_message, self.list_remote_agents],
         )
 
     def root_instruction(self, context: ReadonlyContext) -> str:
@@ -167,9 +149,9 @@ class RoutingAgent:
             "session_id" in state
             and "session_active" in state
             and state["session_active"]
-            and "active_agent" in state
+            and "agent" in state
         ):
-            return {"active_agent": f'{state["active_agent"]}'}
+            return {"active_agent": state["agent"]}
         return {"active_agent": "None"}
 
     def before_model_callback(self, callback_context: CallbackContext, llm_request):
@@ -180,10 +162,8 @@ class RoutingAgent:
             state["session_active"] = True
 
     def list_remote_agents(self):
-        """List the available remote agents you can use to delegate the task."""
         if not self.cards:
             return []
-
         remote_agent_info = []
         for card in self.cards.values():
             logging.info("=" * 100)
@@ -202,31 +182,82 @@ class RoutingAgent:
         state = tool_context.state
         state["agent"] = agent_name
         client = self.remote_agent_connections[agent_name]
-        task_id = state.get("task_id", str(uuid.uuid4()))
+        task_id = state.get("task_id", None)
         context_id = state.get("context_id", None)
         message_id = state.get("message_id", str(uuid.uuid4()))
 
         request = MessageSendParams(
-            id=task_id,
             message=Message(
                 role="user",
                 parts=[TextPart(text=message)],
                 message_id=message_id,
                 context_id=context_id,
+                task_id=task_id,
             ),
             configuration=MessageSendConfiguration(
                 accepted_output_modes=["text", "text/plain", "image/png"]
             ),
         )
 
-        response = await client.send_message(request, self.task_callback)
+        max_retries = 3
+        retry_delay = 2
+        for attempt in range(max_retries):
+            try:
+                logger.debug(f"Sending request to {agent_name}: {request}")
+                response = await client.send_message(
+                    request, task_id, self.task_callback
+                )
+                logger.debug(f"Received response from {agent_name}: {response}")
+                break
+            except (httpx.ConnectError, httpx.TimeoutException) as e:
+                logger.error(
+                    f"Failed to connect to {agent_name} (attempt {attempt + 1}/{max_retries}): {e}",
+                    exc_info=True,
+                )
+                if attempt < max_retries - 1:
+                    await asyncio.sleep(retry_delay)
+                    continue
+                logger.error(
+                    f"Max retries reached for {agent_name}. Giving up.", exc_info=True
+                )
+                raise ValueError(f"Agent {agent_name} is unavailable")
+
+        if isinstance(response, JSONRPCError):
+            logger.error(
+                f"Sub-agent {agent_name} returned error: code={response.code}, message={response.message}"
+            )
+            state["session_active"] = False
+            return [
+                TextPart(text=f"Error from sub-agent {agent_name}: {response.message}")
+            ]
+        if isinstance(response, JSONRPCErrorResponse):
+            logger.error(
+                f"Sub-agent {agent_name} returned error: code={response.error.code}, message={response.error.message}"
+            )
+            state["session_active"] = False
+            return [
+                TextPart(
+                    text=f"Error from sub-agent {agent_name}: {response.error.message}"
+                )
+            ]
+
         if self.task_callback and isinstance(response, Task):
             try:
                 self.task_callback(response, client.card)
             except Exception as e:
-                logger.error(f"Task callback failed: {e}", exc_info=True)
+                logger.error(
+                    f"Task callback failed for task {task_id}: {e}", exc_info=True
+                )
 
         if isinstance(response, Message):
+            state["context_id"] = (
+                response.context_id if hasattr(response, "context_id") else context_id
+            )
+            state["task_id"] = (
+                response.task_id
+                if hasattr(response, "task_id") and response.task_id
+                else task_id
+            )
             return await convert_parts(response.parts, tool_context)
 
         task: Task = response
@@ -238,15 +269,23 @@ class RoutingAgent:
         ]
         if task.context_id:
             state["context_id"] = task.context_id
-        state["task_id"] = task.id
+        if task.id:
+            state["task_id"] = task.id
+        logger.debug(
+            f"Updated state with task_id: {task.id}, context_id: {task.context_id}"
+        )
 
+        # Check if the task requires input and escalate if necessary
         if task.status.state == TaskState.input_required:
             tool_context.actions.skip_summarization = True
             tool_context.actions.escalate = True
+            state["session_active"] = True
         elif task.status.state == TaskState.canceled:
             raise ValueError(f"Agent {agent_name} task {task.id} is cancelled")
         elif task.status.state == TaskState.failed:
             raise ValueError(f"Agent {agent_name} task {task.id} failed")
+        elif task.status.state == TaskState.completed:
+            state["session_active"] = False  # Reset session activity
 
         response_parts = []
         if task.status.message:
@@ -258,11 +297,18 @@ class RoutingAgent:
                 response_parts.extend(await convert_parts(artifact.parts, tool_context))
         return response_parts
 
+    async def close(self):
+        for connection in self.remote_agent_connections.values():
+            await connection.close()
+        logger.info("Closed all remote agent connections")
 
-async def create_master_agent() -> Agent:
-    """Asynchronously creates and initializes the RoutingAgent from AGENT_URLS."""
 
+async def create_master_agent() -> Tuple[Agent, "RoutingAgent"]:
+    if not SUB_AGENT_URLS:
+        logger.error("SUB_AGENT_URLS is empty or not set.")
+        raise ValueError("No sub-agent URLs provided")
     routing_agent_instance = await RoutingAgent.create(
         remote_agent_addresses=SUB_AGENT_URLS
     )
-    return routing_agent_instance.create_agent()
+    agent = routing_agent_instance.create_agent()
+    return agent, routing_agent_instance
