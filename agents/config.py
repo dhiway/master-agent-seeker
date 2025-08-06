@@ -34,3 +34,7 @@ try:
     SUB_AGENT_URLS: Final[list[str]] = json.loads(SUB_AGENT_URLS)
 except json.JSONDecodeError:
     raise ValueError(f"Invalid AGENT_URLS format: {SUB_AGENT_URLS}")
+
+API_KEY = os.getenv("MASTER_AGENT_API_KEY")
+if not API_KEY:
+    raise ValueError("MASTER_AGENT_API_KEY is missing.")

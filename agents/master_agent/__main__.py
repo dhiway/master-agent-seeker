@@ -18,6 +18,8 @@ from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from master_agent.agent import create_master_agent
 from master_agent.agent_executor import MasterAdkAgentExecutor
+from master_agent.middleware.api_key_auth import APIKeyAuthMiddleware
+from config import API_KEY
 from config import (
     A2A_MASTER_AGENT_PORT,
     MASTER_AGENT_A2A_URL,
@@ -89,9 +91,9 @@ def main(host: str, port: int) -> None:
                 "through dynamic multi-agent workflows."
             ),
             url=MASTER_AGENT_A2A_URL,
-            version="1.0.0",
-            defaultInputModes=["text"],
-            defaultOutputModes=["text"],
+            version="0.0.1",
+            defaultInputModes=["text/plain"],
+            defaultOutputModes=["text/plain"],
             capabilities=AgentCapabilities(streaming=False, pushNotifications=False),
             skills=[orchestration_skill],
         )
@@ -115,6 +117,10 @@ def main(host: str, port: int) -> None:
                 agent_card=agent_card, http_handler=request_handler
             )
             app = a2a_app.build()
+            app.add_middleware(APIKeyAuthMiddleware, api_key=API_KEY)
+            logging.debug("\n✅ Registered Routes:")
+            for route in app.routes:
+                logging.info(f"-> {route.path} ({route.methods})")
 
             logger.info(f"🌟 Starting Master Agent A2A Server on port {port}")
             logger.info(f"Agent Name: {agent_card.name}, Version: {agent_card.version}")
@@ -131,7 +137,7 @@ def main(host: str, port: int) -> None:
             loop = asyncio.get_running_loop()
 
             async def handle_shutdown():
-                await routing_agent.close()  # Use routing_agent directly
+                await routing_agent.close()
                 tasks = [
                     task
                     for task in asyncio.all_tasks(loop)
