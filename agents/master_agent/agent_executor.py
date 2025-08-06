@@ -25,6 +25,7 @@ class MasterAdkAgentExecutor(AgentExecutor):
         self.session_service = runner.session_service
 
     async def execute(self, context: RequestContext, event_queue: EventQueue):
+        # Use existing context_id and task_id if provided in the request
         session_id = context.context_id or str(uuid.uuid4())
         task_id = context.task_id or str(uuid.uuid4())
         updater = TaskUpdater(event_queue, task_id, session_id)
@@ -32,8 +33,19 @@ class MasterAdkAgentExecutor(AgentExecutor):
         # Retrieve or create session with state
         session = await self._ensure_adk_session(session_id)
         state = session.state or {}
-        task_id = state.get("task_id", task_id)
-        context_id = state.get("context_id", session_id)
+
+        # Check for active task in session state
+        if (
+            state.get("session_active")
+            and state.get("task_id")
+            and state.get("context_id")
+        ):
+            task_id = state["task_id"]
+            session_id = state["context_id"]
+            logger.info(
+                f"Reusing active task: task_id={task_id}, context_id={session_id}"
+            )
+            updater = TaskUpdater(event_queue, task_id, session_id)
 
         if not context.current_task:
             await updater.update_status(TaskState.submitted)
@@ -73,7 +85,11 @@ class MasterAdkAgentExecutor(AgentExecutor):
                         if part.text
                     ]
                     await updater.add_artifact(final_parts)
-                    await updater.update_status(TaskState.completed, final=True)
+                    # Only mark as completed if not waiting for input
+                    if state.get("session_active", False):
+                        await updater.update_status(TaskState.input_required)
+                    else:
+                        await updater.update_status(TaskState.completed, final=True)
                     break
                 else:
                     intermediate_parts = [

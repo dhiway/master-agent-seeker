@@ -18,7 +18,12 @@ from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from master_agent.agent import create_master_agent
 from master_agent.agent_executor import MasterAdkAgentExecutor
-from config import A2A_MASTER_AGENT_PORT, MASTER_AGENT_A2A_URL, A2A_MASTER_HOST
+from config import (
+    A2A_MASTER_AGENT_PORT,
+    MASTER_AGENT_A2A_URL,
+    A2A_MASTER_HOST,
+    GOOGLE_API_KEY,
+)
 
 # In the main file
 logging.basicConfig(
@@ -48,10 +53,9 @@ def main(host: str, port: int) -> None:
     """Runs the Master ADK Agent as an A2A service."""
 
     async def start_server():
-        if not os.getenv("GOOGLE_API_KEY"):
-            logger.warning(
-                "GOOGLE_API_KEY environment variable not set. The Master agent might fail to initialize."
-            )
+        if not GOOGLE_API_KEY:
+            logger.error("GOOGLE_API_KEY environment variable is required but not set.")
+            raise ValueError("GOOGLE_API_KEY is missing.")
 
         orchestration_skill = AgentSkill(
             id="orchestrate_workflows",

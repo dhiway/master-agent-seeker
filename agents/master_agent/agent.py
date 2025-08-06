@@ -182,7 +182,6 @@ class RoutingAgent:
         state = tool_context.state
         state["agent"] = agent_name
         client = self.remote_agent_connections[agent_name]
-        # Use existing task_id for follow-up requests, None for initial requests
         task_id = state.get("task_id", None)
         context_id = state.get("context_id", None)
         message_id = state.get("message_id", str(uuid.uuid4()))
@@ -211,13 +210,16 @@ class RoutingAgent:
                 logger.debug(f"Received response from {agent_name}: {response}")
                 break
             except (httpx.ConnectError, httpx.TimeoutException) as e:
-                logger.warning(
-                    f"Failed to connect to {agent_name} (attempt {attempt + 1}/{max_retries}): {e}"
+                logger.error(
+                    f"Failed to connect to {agent_name} (attempt {attempt + 1}/{max_retries}): {e}",
+                    exc_info=True,
                 )
                 if attempt < max_retries - 1:
                     await asyncio.sleep(retry_delay)
                     continue
-                logger.error(f"Max retries reached for {agent_name}. Giving up.")
+                logger.error(
+                    f"Max retries reached for {agent_name}. Giving up.", exc_info=True
+                )
                 raise ValueError(f"Agent {agent_name} is unavailable")
 
         if isinstance(response, JSONRPCError):
@@ -251,7 +253,6 @@ class RoutingAgent:
             state["context_id"] = (
                 response.context_id if hasattr(response, "context_id") else context_id
             )
-            # Store task_id from response if available
             state["task_id"] = (
                 response.task_id
                 if hasattr(response, "task_id") and response.task_id
@@ -268,19 +269,23 @@ class RoutingAgent:
         ]
         if task.context_id:
             state["context_id"] = task.context_id
-        # Store task_id from sub-agent
-        state["task_id"] = task.id
+        if task.id:
+            state["task_id"] = task.id
         logger.debug(
             f"Updated state with task_id: {task.id}, context_id: {task.context_id}"
         )
 
+        # Check if the task requires input and escalate if necessary
         if task.status.state == TaskState.input_required:
             tool_context.actions.skip_summarization = True
             tool_context.actions.escalate = True
+            state["session_active"] = True
         elif task.status.state == TaskState.canceled:
             raise ValueError(f"Agent {agent_name} task {task.id} is cancelled")
         elif task.status.state == TaskState.failed:
             raise ValueError(f"Agent {agent_name} task {task.id} failed")
+        elif task.status.state == TaskState.completed:
+            state["session_active"] = False  # Reset session activity
 
         response_parts = []
         if task.status.message:
