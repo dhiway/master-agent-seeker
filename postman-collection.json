@@ -1,15 +1,30 @@
 {
 	"info": {
-		"_postman_id": "4cd94cb8-a922-47c3-bf83-248383de2b18",
+		"_postman_id": "f6dea187-cb46-48f7-8212-4ab40de3c346",
 		"name": "Master Agent",
 		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
 		"_exporter_id": "37951187",
-		"_collection_link": "https://sunbird-vm.postman.co/workspace/Dhiway~48b8ac45-26e8-4086-a72a-b05051b832cc/collection/37951187-4cd94cb8-a922-47c3-bf83-248383de2b18?action=share&source=collection_link&creator=37951187"
+		"_collection_link": "https://sunbird-vm.postman.co/workspace/Dhiway~48b8ac45-26e8-4086-a72a-b05051b832cc/collection/37951187-f6dea187-cb46-48f7-8212-4ab40de3c346?action=share&source=collection_link&creator=37951187"
 	},
 	"item": [
 		{
 			"name": "sample request",
 			"request": {
+				"auth": {
+					"type": "apikey",
+					"apikey": [
+						{
+							"key": "value",
+							"value": "{{API_KEY}}",
+							"type": "string"
+						},
+						{
+							"key": "key",
+							"value": "x-api-key",
+							"type": "string"
+						}
+					]
+				},
 				"method": "POST",
 				"header": [
 					{
@@ -25,7 +40,7 @@
 				],
 				"body": {
 					"mode": "raw",
-					"raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"method\": \"message/send\",\n  \"params\": {\n    \"message\": {\n      \"messageId\": \"msg-002\",\n      \"role\": \"user\",\n      \"parts\": [\n        {\n          \"text\": \"Can you tell me what kinds of jobs you can help me with?\"\n        }\n      ]\n    }\n  },\n  \"id\": \"1\"\n}\n",
+					"raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"method\": \"message/send\",\n  \"params\": {\n    \"message\": {\n      \"messageId\": \"msg-002\",\n      \"role\": \"user\",\n      \"parts\": [\n        {\n         \"text\": \"what can you do ?\" \n        }\n      ]\n    }\n  },\n  \"id\": \"1\"\n}\n",
 					"options": {
 						"raw": {
 							"language": "json"
@@ -40,6 +55,66 @@
 				}
 			},
 			"response": [
+				{
+					"name": "un authorized",
+					"originalRequest": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "Accept",
+								"value": "application/json",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"method\": \"message/send\",\n  \"params\": {\n    \"message\": {\n      \"messageId\": \"msg-002\",\n      \"role\": \"user\",\n      \"parts\": [\n        {\n          \"text\": \"what can you do ?\" \n        }\n      ]\n    }\n  },\n  \"id\": \"100\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{PROD_URL}}",
+							"host": [
+								"{{PROD_URL}}"
+							]
+						}
+					},
+					"status": "Unauthorized",
+					"code": 401,
+					"_postman_previewlanguage": "Text",
+					"header": [
+						{
+							"key": "Server",
+							"value": "nginx/1.24.0 (Ubuntu)"
+						},
+						{
+							"key": "Date",
+							"value": "Wed, 06 Aug 2025 17:58:36 GMT"
+						},
+						{
+							"key": "Content-Type",
+							"value": "application/json"
+						},
+						{
+							"key": "Content-Length",
+							"value": "53"
+						},
+						{
+							"key": "Connection",
+							"value": "keep-alive"
+						}
+					],
+					"cookie": [],
+					"body": "{\n    \"error\": \"Unauthorized: Invalid or missing API key.\"\n}"
+				},
 				{
 					"name": "eg",
 					"originalRequest": {
@@ -58,7 +133,7 @@
 						],
 						"body": {
 							"mode": "raw",
-							"raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"method\": \"message/send\",\n  \"params\": {\n    \"message\": {\n      \"messageId\": \"msg-002\",\n      \"role\": \"user\",\n      \"parts\": [\n        {\n          \"text\": \"Can you tell me what kinds of jobs you can help me with?\"\n        }\n      ]\n    }\n  },\n  \"id\": \"1\"\n}\n",
+							"raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"method\": \"message/send\",\n  \"params\": {\n    \"message\": {\n      \"messageId\": \"msg-002\",\n      \"role\": \"user\",\n      \"parts\": [\n        {\n          \"text\": \"what can you do ?\" \n        }\n      ]\n    }\n  },\n  \"id\": \"100\"\n}",
 							"options": {
 								"raw": {
 									"language": "json"
@@ -74,7 +149,7 @@
 					},
 					"status": "OK",
 					"code": 200,
-					"_postman_previewlanguage": null,
+					"_postman_previewlanguage": "Text",
 					"header": [
 						{
 							"key": "Server",
@@ -82,7 +157,7 @@
 						},
 						{
 							"key": "Date",
-							"value": "Tue, 05 Aug 2025 08:52:55 GMT"
+							"value": "Wed, 06 Aug 2025 17:59:29 GMT"
 						},
 						{
 							"key": "Content-Type",
@@ -90,7 +165,7 @@
 						},
 						{
 							"key": "Content-Length",
-							"value": "1431"
+							"value": "736"
 						},
 						{
 							"key": "Connection",
@@ -98,7 +173,7 @@
 						}
 					],
 					"cookie": [],
-					"body": "{\n    \"id\": \"1\",\n    \"jsonrpc\": \"2.0\",\n    \"result\": {\n        \"artifacts\": [\n            {\n                \"artifactId\": \"cbfe555c-940a-496f-994e-bf5fb4d7602d\",\n                \"parts\": [\n                    {\n                        \"kind\": \"text\",\n                        \"text\": \"I'm the Master Agent for Job Seekers! I can help you with a wide range of job-related tasks by coordinating with various specialized agents. For example, I can help you:\\n\\n*   **Find job openings**: I can search for jobs based on your preferences, skills, and location.\\n*   **Build your resume and profile**: I can help you create or improve your resume, cover letters, and online professional profiles.\\n*   **Develop your skills**: I can suggest skills to learn and provide resources to help you upskill or reskill.\\n*   **Prepare for interviews**: I can offer tips, practice questions, and guidance on how to present yourself effectively.\\n*   **Explore career paths**: I can help you understand different industries and roles to find a career that suits you.\\n\\nTell me what you're looking for, and I'll find the right agent to assist you!\"\n                    }\n                ]\n            }\n        ],\n        \"contextId\": \"e5aa43ae-660d-4dca-b7f9-a5c19ab3e77c\",\n        \"history\": [\n            {\n                \"contextId\": \"e5aa43ae-660d-4dca-b7f9-a5c19ab3e77c\",\n                \"kind\": \"message\",\n                \"messageId\": \"msg-002\",\n                \"parts\": [\n                    {\n                        \"kind\": \"text\",\n                        \"text\": \"Can you tell me what kinds of jobs you can help me with?\"\n                    }\n                ],\n                \"role\": \"user\",\n                \"taskId\": \"d19e8137-e9e0-4cf1-a757-f19b6a5b5bf4\"\n            }\n        ],\n        \"id\": \"d19e8137-e9e0-4cf1-a757-f19b6a5b5bf4\",\n        \"kind\": \"task\",\n        \"status\": {\n            \"state\": \"completed\",\n            \"timestamp\": \"2025-08-05T08:52:55.921012+00:00\"\n        }\n    }\n}"
+					"body": "{\n    \"id\": \"100\",\n    \"jsonrpc\": \"2.0\",\n    \"result\": {\n        \"artifacts\": [\n            {\n                \"artifactId\": \"da15ace1-41c7-44b1-bb2c-665358c6e087\",\n                \"parts\": [\n                    {\n                        \"kind\": \"text\",\n                        \"text\": \"I can delegate tasks to remote agents to assist you with your job-seeking needs. For example, I can connect you with an agent that can make outbound calls. What can I help you with today?\"\n                    }\n                ]\n            }\n        ],\n        \"contextId\": \"8ec9b3ec-5095-400c-940f-a6f20aaf7ebd\",\n        \"history\": [\n            {\n                \"contextId\": \"8ec9b3ec-5095-400c-940f-a6f20aaf7ebd\",\n                \"kind\": \"message\",\n                \"messageId\": \"msg-002\",\n                \"parts\": [\n                    {\n                        \"kind\": \"text\",\n                        \"text\": \"what can you do ?\"\n                    }\n                ],\n                \"role\": \"user\",\n                \"taskId\": \"336e8ce7-c0b5-42e4-9e4f-265906ec5424\"\n            }\n        ],\n        \"id\": \"336e8ce7-c0b5-42e4-9e4f-265906ec5424\",\n        \"kind\": \"task\",\n        \"status\": {\n            \"state\": \"completed\",\n            \"timestamp\": \"2025-08-06T17:59:29.739500+00:00\"\n        }\n    }\n}"
 				}
 			]
 		}
@@ -134,6 +209,21 @@
 		{
 			"key": "PROD_URL",
 			"value": "https://master-agent-onest.dhiway.net",
+			"type": "string"
+		},
+		{
+			"key": "demo_url",
+			"value": "https://sub-agent-onest.dhiway.net",
+			"type": "string"
+		},
+		{
+			"key": "SUB_URL",
+			"value": "http://agent.stage.dialflo.ai/",
+			"type": "string"
+		},
+		{
+			"key": "API_KEY",
+			"value": "",
 			"type": "string"
 		}
 	]
