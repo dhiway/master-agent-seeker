@@ -1,17 +1,18 @@
 import logging
 import uuid
-
+import os
 from a2a.server.agent_execution import AgentExecutor, RequestContext
 from a2a.server.events import EventQueue
 from a2a.server.tasks import TaskUpdater
-from a2a.types import AgentCard, TaskState, TextPart
+from a2a.types import AgentCard, TaskState, TextPart, Message
 from a2a.utils.errors import ServerError
 from google.adk.agents import Agent
 from google.adk.runners import Runner
 from google.genai import types as adk_types
 
-
-DEFAULT_USER_ID = "a2a_master_agent"
+DEFAULT_USER_ID = os.getenv(
+    "MASTER_AGENT_USER_ID", f"a2a_master_agent_{uuid.uuid4().hex}"
+)
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
 
@@ -26,7 +27,6 @@ class MasterAdkAgentExecutor(AgentExecutor):
     async def execute(self, context: RequestContext, event_queue: EventQueue):
         task_id = context.task_id or str(uuid.uuid4())
         session_id = context.context_id or task_id
-
         updater = TaskUpdater(event_queue, task_id, session_id)
 
         if not context.current_task:
@@ -40,8 +40,6 @@ class MasterAdkAgentExecutor(AgentExecutor):
 
         if not user_input_parts:
             raise ValueError("No valid text parts provided in the message.")
-
-        user_content = adk_types.UserContent(parts=user_input_parts)
 
         user_content = adk_types.UserContent(parts=user_input_parts)
 
@@ -74,12 +72,21 @@ class MasterAdkAgentExecutor(AgentExecutor):
                     )
 
         except Exception as e:
-            logger.exception("Error running general_assistant:")
-            await updater.failed(e)
+            error_msg = f"{e.__class__.__name__}: {e}"
+            logger.exception(
+                "Error running master agent: %s", error_msg
+            )  # fixed logging
+            await updater.failed(
+                Message(
+                    messageId=str(uuid.uuid4()),
+                    role="agent",
+                    parts=[TextPart(text=f"Master agent failed: {error_msg}")],
+                )
+            )
 
     async def cancel(self, context: RequestContext, event_queue: EventQueue):
-        # NOTE: Optional: implement if you want graceful cancellation
-        raise ServerError("Cancellation not implemented for general_assistant.")
+        logger.warning("Cancellation requested but not supported for Master Agent.")
+        raise ServerError("Cancellation is not supported for Master Agent.")
 
     async def _ensure_adk_session(self, session_id: str):
         session = await self.session_service.get_session(

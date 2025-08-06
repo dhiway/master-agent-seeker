@@ -13,12 +13,14 @@ import httpx
 from a2a.client import A2ACardResolver
 from a2a.types import (
     AgentCard,
+    DataPart,
+    Message,
+    MessageSendConfiguration,
     MessageSendParams,
     Part,
-    SendMessageRequest,
-    SendMessageResponse,
-    SendMessageSuccessResponse,
     Task,
+    TaskState,
+    TextPart,
 )
 from master_agent.remote_agent_connection import (
     RemoteAgentConnections,
@@ -38,19 +40,20 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
-def convert_part(part: Part, tool_context: ToolContext):
+async def convert_part(part: Part, tool_context: ToolContext) -> str:
     """Convert a part to text. Only text parts are supported."""
-    if part.type == "text":
+    logger.debug(f"Processing part: {part}")
+    if hasattr(part, "type") and part.type == "text":
         return part.text
+    if hasattr(part, "text"):
+        return part.text
+    return f"Unknown part structure: {part}"
 
-    return f"Unknown type: {part.type}"
 
-
-def convert_parts(parts: list[Part], tool_context: ToolContext):
-    """Convert parts to text."""
+async def convert_parts(parts: list[Part], tool_context: ToolContext):
     rval = []
     for p in parts:
-        rval.append(convert_part(p, tool_context))
+        rval.append(await convert_part(p, tool_context))
     return rval
 
 
@@ -91,34 +94,38 @@ class RoutingAgent:
         self.agents: str = ""
 
     async def _async_init_components(self, remote_agent_addresses: list[str]) -> None:
-        """Asynchronous part of initialization."""
-        # Use a single httpx.AsyncClient for all card resolutions for efficiency
         async with httpx.AsyncClient(timeout=30) as client:
             for address in remote_agent_addresses:
-                card_resolver = A2ACardResolver(client, address)  # Constructor is sync
+                logger.info(f"Attempting to initialize agent at {address}")
+                card_resolver = A2ACardResolver(client, address)
                 try:
-                    card = (
-                        await card_resolver.get_agent_card()
-                    )  # get_agent_card is async
-
+                    card = await card_resolver.get_agent_card()
+                    logger.info(f"Successfully retrieved agent card: {card.name}")
                     remote_connection = RemoteAgentConnections(
                         agent_card=card, agent_url=address
                     )
                     self.remote_agent_connections[card.name] = remote_connection
                     self.cards[card.name] = card
                 except httpx.ConnectError as e:
-                    logging.error(
-                        f"ERROR: Failed to get agent card from {address}: {e}"
+                    logger.error(f"Failed to connect to {address}: {e}")
+                    continue
+                except Exception as e:
+                    logger.error(
+                        f"Failed to initialize connection for {address}: {e}",
+                        exc_info=True,
                     )
-                except Exception as e:  # Catch other potential errors
-                    logging.error(
-                        f"ERROR: Failed to initialize connection for {address}: {e}"
-                    )
+                    continue
+            if not self.cards:
+                logger.error("No remote agents could be initialized.")
+                raise RuntimeError("Failed to initialize any remote agents")
+            logger.info(
+                f"Initialized {len(self.cards)} remote agents: {list(self.cards.keys())}"
+            )
 
-        # Populate self.agents using the logic from original __init__ (via list_remote_agents)
-        agent_info = []
-        for agent_detail_dict in self.list_remote_agents():
-            agent_info.append(json.dumps(agent_detail_dict))
+        agent_info = [
+            json.dumps(agent_detail_dict)
+            for agent_detail_dict in self.list_remote_agents()
+        ]
         self.agents = "\n".join(agent_info)
 
     @classmethod
@@ -144,6 +151,7 @@ class RoutingAgent:
             ),
             tools=[
                 self.send_message,
+                self.list_remote_agents,
             ],
         )
 
@@ -186,91 +194,73 @@ class RoutingAgent:
             )
         return remote_agent_info
 
-    async def send_message(self, agent_name: str, task: str, tool_context: ToolContext):
-        """Sends a task to remote seller agent."""
-
+    async def send_message(
+        self, agent_name: str, message: str, tool_context: ToolContext
+    ):
         if agent_name not in self.remote_agent_connections:
             raise ValueError(f"Agent {agent_name} not found")
-
         state = tool_context.state
-        state["active_agent"] = agent_name
+        state["agent"] = agent_name
         client = self.remote_agent_connections[agent_name]
+        task_id = state.get("task_id", str(uuid.uuid4()))
+        context_id = state.get("context_id", None)
+        message_id = state.get("message_id", str(uuid.uuid4()))
 
-        if not client:
-            raise ValueError(f"Client not available for {agent_name}")
-
-        # Initialize per-agent task tracking
-        if "agent_tasks" not in state:
-            state["agent_tasks"] = {}
-
-        task_id = state["agent_tasks"].get(agent_name)  # Only reuse if it exists
-        context_id = state.get("context_id", str(uuid.uuid4()))
-
-        message_id = ""
-        metadata = {}
-        if "input_message_metadata" in state:
-            metadata.update(**state["input_message_metadata"])
-            message_id = metadata.get("message_id", "")
-        if not message_id:
-            message_id = str(uuid.uuid4())
-
-        # Build message payload
-        payload = {
-            "message": {
-                "role": "user",
-                "parts": [{"type": "text", "text": task}],
-                "messageId": message_id,
-            }
-        }
-
-        if task_id:
-            payload["message"]["taskId"] = task_id  # Only send if already created
-
-        payload["message"]["contextId"] = context_id
-
-        message_request = SendMessageRequest(
-            id=message_id, params=MessageSendParams.model_validate(payload)
+        request = MessageSendParams(
+            id=task_id,
+            message=Message(
+                role="user",
+                parts=[TextPart(text=message)],
+                message_id=message_id,
+                context_id=context_id,
+            ),
+            configuration=MessageSendConfiguration(
+                accepted_output_modes=["text", "text/plain", "image/png"]
+            ),
         )
 
-        send_response: SendMessageResponse = await client.send_message(
-            message_request=message_request
-        )
-        logging.info(
-            "send_response",
-            send_response.model_dump_json(exclude_none=True, indent=2),
-        )
+        response = await client.send_message(request, self.task_callback)
+        if self.task_callback and isinstance(response, Task):
+            try:
+                self.task_callback(response, client.card)
+            except Exception as e:
+                logger.error(f"Task callback failed: {e}", exc_info=True)
 
-        if not isinstance(send_response.root, SendMessageSuccessResponse):
-            logging.warning("received non-success response. Aborting get task ")
-            return None
+        if isinstance(response, Message):
+            return await convert_parts(response.parts, tool_context)
 
-        if not isinstance(send_response.root.result, Task):
-            logging.warning("received non-task response. Aborting get task ")
-            return None
+        task: Task = response
+        state["session_active"] = task.status.state not in [
+            TaskState.completed,
+            TaskState.canceled,
+            TaskState.failed,
+            TaskState.unknown,
+        ]
+        if task.context_id:
+            state["context_id"] = task.context_id
+        state["task_id"] = task.id
 
-        # ✅ Save task ID per agent for follow-up
-        new_task_id = send_response.root.result.id
-        state["agent_tasks"][agent_name] = new_task_id
+        if task.status.state == TaskState.input_required:
+            tool_context.actions.skip_summarization = True
+            tool_context.actions.escalate = True
+        elif task.status.state == TaskState.canceled:
+            raise ValueError(f"Agent {agent_name} task {task.id} is cancelled")
+        elif task.status.state == TaskState.failed:
+            raise ValueError(f"Agent {agent_name} task {task.id} failed")
 
-        # ✅ Also save context_id globally if not already set
-        if "context_id" not in state:
-            state["context_id"] = context_id
-
-        return send_response.root.result
+        response_parts = []
+        if task.status.message:
+            response_parts.extend(
+                await convert_parts(task.status.message.parts, tool_context)
+            )
+        if task.artifacts:
+            for artifact in task.artifacts:
+                response_parts.extend(await convert_parts(artifact.parts, tool_context))
+        return response_parts
 
 
 async def create_master_agent() -> Agent:
     """Asynchronously creates and initializes the RoutingAgent from AGENT_URLS."""
-
-    # raw = os.getenv("AGENT_URLS", "[]")
-    # try:
-    #     urls = json.loads(raw)
-    #     if not (isinstance(urls, list) and all(isinstance(u, str) for u in urls)):
-    #         raise ValueError
-    # except Exception:
-    #     raise ValueError(
-    #         f"Invalid AGENT_URLS format: {raw} — expected a JSON-style list of strings"
-    #     )
 
     routing_agent_instance = await RoutingAgent.create(
         remote_agent_addresses=SUB_AGENT_URLS

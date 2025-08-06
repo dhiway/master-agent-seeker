@@ -1,6 +1,13 @@
 """Master Agent A2A Service Entry Point."""
 
 import logging
+
+# In the main file
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+)
+logger = logging.getLogger(__name__)
+
 import os
 import click
 import uvicorn
@@ -25,10 +32,6 @@ from config import A2A_MASTER_AGENT_PORT, MASTER_AGENT_A2A_URL, A2A_MASTER_HOST
 
 # Load environment variables from .env file
 load_dotenv()
-
-# Basic logging configuration
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
 
 
 @click.command()

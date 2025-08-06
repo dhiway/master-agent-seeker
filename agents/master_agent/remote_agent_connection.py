@@ -1,22 +1,21 @@
 from collections.abc import Callable
+from uuid import uuid4
 
 import httpx
 
 from a2a.client import A2AClient
 from a2a.types import (
     AgentCard,
+    JSONRPCErrorResponse,
+    Message,
+    MessageSendParams,
     SendMessageRequest,
-    SendMessageResponse,
+    SendStreamingMessageRequest,
     Task,
     TaskArtifactUpdateEvent,
     TaskStatusUpdateEvent,
 )
-from dotenv import load_dotenv
-import logging
 
-load_dotenv()
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
 
 TaskCallbackArg = Task | TaskStatusUpdateEvent | TaskArtifactUpdateEvent
 TaskUpdateCallback = Callable[[TaskCallbackArg, AgentCard], Task]
@@ -26,16 +25,46 @@ class RemoteAgentConnections:
     """A class to hold the connections to the remote agents."""
 
     def __init__(self, agent_card: AgentCard, agent_url: str):
-        logging.info(f"agent_card: {agent_card}")
-        logging.info(f"agent_url: {agent_url}")
-        self._httpx_client = httpx.AsyncClient(timeout=30)
-        self.agent_client = A2AClient(self._httpx_client, agent_card, url=agent_url)
+        self.client = httpx.AsyncClient(timeout=30)  # Create a new client
+        self.agent_client = A2AClient(self.client, agent_card, url=agent_url)
         self.card = agent_card
+        self.pending_tasks = set()
 
     def get_agent(self) -> AgentCard:
         return self.card
 
     async def send_message(
-        self, message_request: SendMessageRequest
-    ) -> SendMessageResponse:
-        return await self.agent_client.send_message(message_request)
+        self,
+        request: MessageSendParams,
+        task_callback: TaskUpdateCallback | None,
+    ) -> Task | Message | None:
+        if self.card.capabilities.streaming:
+            task = None
+            async for response in self.agent_client.send_message_streaming(
+                SendStreamingMessageRequest(id=str(uuid4()), params=request)
+            ):
+                if not response.root.result:
+                    return response.root.error
+                # In the case a message is returned, that is the end of the interaction.
+                event = response.root.result
+                if isinstance(event, Message):
+                    return event
+
+                # Otherwise we are in the Task + TaskUpdate cycle.
+                if task_callback and event:
+                    task = task_callback(event, self.card)
+                if hasattr(event, "final") and event.final:
+                    break
+            return task
+        # Non-streaming
+        response = await self.agent_client.send_message(
+            SendMessageRequest(id=str(uuid4()), params=request)
+        )
+        if isinstance(response.root, JSONRPCErrorResponse):
+            return response.root.error
+        if isinstance(response.root.result, Message):
+            return response.root.result
+
+        if task_callback:
+            task_callback(response.root.result, self.card)
+        return response.root.result

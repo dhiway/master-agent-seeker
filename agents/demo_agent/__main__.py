@@ -25,7 +25,7 @@ from demo_agent.agent_executor import DemoADKAgentExecutor
 
 # Load environment variables from .env file
 load_dotenv()
-from config import DEMO_AGENT_A2A_URL,A2A_DEMO_JOB_APPLY_AGENT_PORT,A2A_DEMO_HOST
+from config import DEMO_AGENT_A2A_URL, A2A_DEMO_JOB_APPLY_AGENT_PORT, A2A_DEMO_HOST
 
 # Basic logging configuration
 logging.basicConfig(level=logging.INFO)
