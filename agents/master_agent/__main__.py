@@ -1,34 +1,30 @@
 """Master Agent A2A Service Entry Point."""
 
 import logging
+import os
+import click
+import uvicorn
+import asyncio
+import signal
+from master_agent.agent import RoutingAgent
+from a2a.server.apps import A2AStarletteApplication
+from a2a.server.request_handlers import DefaultRequestHandler
+from a2a.server.tasks import InMemoryTaskStore
+from a2a.types import AgentCapabilities, AgentCard, AgentSkill
+from dotenv import load_dotenv
+from google.adk.artifacts import InMemoryArtifactService
+from google.adk.memory.in_memory_memory_service import InMemoryMemoryService
+from google.adk.runners import Runner
+from google.adk.sessions import InMemorySessionService
+from master_agent.agent import create_master_agent
+from master_agent.agent_executor import MasterAdkAgentExecutor
+from config import A2A_MASTER_AGENT_PORT, MASTER_AGENT_A2A_URL, A2A_MASTER_HOST
 
 # In the main file
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
 logger = logging.getLogger(__name__)
-
-import os
-import click
-import uvicorn
-import asyncio
-
-# A2A server imports
-from a2a.server.apps import A2AStarletteApplication
-from a2a.server.request_handlers import DefaultRequestHandler
-from a2a.server.tasks import InMemoryTaskStore
-from a2a.types import AgentCapabilities, AgentCard, AgentSkill
-from dotenv import load_dotenv
-
-# ADK imports
-from google.adk.artifacts import InMemoryArtifactService
-from google.adk.memory.in_memory_memory_service import InMemoryMemoryService
-from google.adk.runners import Runner
-from google.adk.sessions import InMemorySessionService
-
-from master_agent.agent import create_master_agent
-from master_agent.agent_executor import MasterAdkAgentExecutor
-from config import A2A_MASTER_AGENT_PORT, MASTER_AGENT_A2A_URL, A2A_MASTER_HOST
 
 # Load environment variables from .env file
 load_dotenv()
@@ -97,8 +93,7 @@ def main(host: str, port: int) -> None:
         )
 
         try:
-            adk_agent = await create_master_agent()
-
+            adk_agent, routing_agent = await create_master_agent()  # Unpack tuple
             runner = Runner(
                 app_name=agent_card.name,
                 agent=adk_agent,
@@ -106,45 +101,55 @@ def main(host: str, port: int) -> None:
                 session_service=InMemorySessionService(),
                 memory_service=InMemoryMemoryService(),
             )
-
             agent_executor = MasterAdkAgentExecutor(
                 agent=adk_agent, agent_card=agent_card, runner=runner
             )
-
             request_handler = DefaultRequestHandler(
                 agent_executor=agent_executor, task_store=InMemoryTaskStore()
             )
-
             a2a_app = A2AStarletteApplication(
                 agent_card=agent_card, http_handler=request_handler
             )
+            app = a2a_app.build()
 
             logger.info(f"🌟 Starting Master Agent A2A Server on port {port}")
             logger.info(f"Agent Name: {agent_card.name}, Version: {agent_card.version}")
             for skill in agent_card.skills:
-                logger.info(
-                    f"  Skill: {skill.name} (ID: {skill.id}, Tags: {skill.tags})"
-                )
-
-            # config = uvicorn.Config(app=a2a_app.build(), host=host, port=port)
-            # server = uvicorn.Server(config)
-            # await server.serve()
-            # Build and inspect the app
-            app = a2a_app.build()
+                logger.info(f"Skill: {skill.name} (ID: {skill.id}, Tags: {skill.tags})")
 
             logging.debug("\n✅ Registered Routes:")
             for route in app.routes:
                 logging.debug(f"-> {route.path} ({route.methods})")
 
-            # Start server
             config = uvicorn.Config(app=app, host=host, port=port)
             server = uvicorn.Server(config)
+
+            loop = asyncio.get_running_loop()
+
+            async def handle_shutdown():
+                await routing_agent.close()  # Use routing_agent directly
+                tasks = [
+                    task
+                    for task in asyncio.all_tasks(loop)
+                    if task is not asyncio.current_task()
+                ]
+                for task in tasks:
+                    task.cancel()
+                await server.shutdown()
+                await loop.shutdown_asyncgens()
+                loop.close()
+
+            for sig in (signal.SIGINT, signal.SIGTERM):
+                loop.add_signal_handler(
+                    sig, lambda: asyncio.create_task(handle_shutdown())
+                )
             await server.serve()
 
         except Exception as e:
             logger.error(
                 f"Failed to initialize Master Agent components: {e}", exc_info=True
             )
+            raise
 
     asyncio.run(start_server())
 

@@ -25,9 +25,15 @@ class MasterAdkAgentExecutor(AgentExecutor):
         self.session_service = runner.session_service
 
     async def execute(self, context: RequestContext, event_queue: EventQueue):
+        session_id = context.context_id or str(uuid.uuid4())
         task_id = context.task_id or str(uuid.uuid4())
-        session_id = context.context_id or task_id
         updater = TaskUpdater(event_queue, task_id, session_id)
+
+        # Retrieve or create session with state
+        session = await self._ensure_adk_session(session_id)
+        state = session.state or {}
+        task_id = state.get("task_id", task_id)
+        context_id = state.get("context_id", session_id)
 
         if not context.current_task:
             await updater.update_status(TaskState.submitted)
@@ -43,14 +49,23 @@ class MasterAdkAgentExecutor(AgentExecutor):
 
         user_content = adk_types.UserContent(parts=user_input_parts)
 
-        session = await self._ensure_adk_session(session_id)
-
         try:
             async for event in self.runner.run_async(
                 user_id=DEFAULT_USER_ID,
                 session_id=session_id,
                 new_message=user_content,
             ):
+                # Update session state with task_id, context_id, and agent from tool calls
+                if event.content and hasattr(event.content, "state"):
+                    state.update(event.content.state)
+                    await self.session_service.update_session(
+                        app_name=self.runner.app_name,
+                        user_id=DEFAULT_USER_ID,
+                        session_id=session_id,
+                        state=state,
+                    )
+                    logger.debug(f"Updated session state: {state}")
+
                 if event.is_final_response():
                     final_parts = [
                         TextPart(text=part.text)
@@ -73,9 +88,7 @@ class MasterAdkAgentExecutor(AgentExecutor):
 
         except Exception as e:
             error_msg = f"{e.__class__.__name__}: {e}"
-            logger.exception(
-                "Error running master agent: %s", error_msg
-            )  # fixed logging
+            logger.exception("Error running master agent: %s", error_msg)
             await updater.failed(
                 Message(
                     messageId=str(uuid.uuid4()),
