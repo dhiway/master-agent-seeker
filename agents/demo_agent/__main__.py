@@ -1,4 +1,4 @@
-"""Demo Job Apply Agent A2A Service Entry Point."""
+"""Demo Search Agent A2A Service Entry Point."""
 
 import logging
 import os
@@ -26,7 +26,7 @@ from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 
 # Local agent and executor
-from demo_agent.agent import create_demo_job_apply_agent
+from demo_agent.agent import create_demo_search_agent  # <-- updated agent
 from demo_agent.agent_executor import DemoADKAgentExecutor
 
 # Load environment variables from .env file
@@ -51,7 +51,7 @@ logger = logging.getLogger(__name__)
     "host",
     default=A2A_DEMO_HOST,
     show_default=True,
-    help="Host for the Demo Job Apply Agent server.",
+    help="Host for the Demo Search Agent server.",
 )
 @click.option(
     "--port",
@@ -59,27 +59,21 @@ logger = logging.getLogger(__name__)
     default=A2A_DEMO_JOB_APPLY_AGENT_PORT,
     show_default=True,
     type=int,
-    help="Port for the Demo Job Apply Agent server.",
+    help="Port for the Demo Search Agent server.",
 )
 def main(host: str, port: int) -> None:
-    """Runs the Demo Job Apply ADK Agent as an A2A service."""
+    """Runs the Demo Search ADK Agent as an A2A service."""
 
-    # Define AgentCard for Demo Job Apply Agent
-    job_apply_skill = AgentSkill(
-        id="job_apply_form_filler",
-        name="Job Application Form Assistant",
-        description="Guides users through the job application process by asking questions and filling out the application form.",
-        tags=[
-            "job application",
-            "form filling",
-            "resume",
-            "job seeker",
-            "interview",
-        ],
+    # Define AgentCard for Demo Search Agent
+    search_skill = AgentSkill(
+        id="search_agent",
+        name="Information Search Assistant",
+        description="Helps users search for information, services, or resources based on their needs.",
+        tags=["search", "query", "lookup", "discovery", "information"],
         examples=[
-            "I want to apply for a delivery job.",
-            "Help me fill out a job form.",
-            "Can you guide me through submitting my application?",
+            "Find me the best jobs in Bangalore.",
+            "Show me available apartments nearby.",
+            "Search for tutorials on blockchain basics.",
         ],
     )
 
@@ -89,21 +83,21 @@ def main(host: str, port: int) -> None:
                 type="apiKey",
                 name="X-API-Key",
                 in_="header",
-                description="API key authentication for accessing the Master Agent's.",
+                description="API key authentication for accessing the Search Agent.",
             )
         )
     }
     security = [{"apiKey": []}]
 
     agent_card = AgentCard(
-        name="Demo Job Apply Agent",
-        description="An agent that guides users through a simulated job application process by asking questions and filling out a structured form.",
+        name="Demo Search Agent",
+        description="An agent that helps users search for relevant information or services using natural language.",
         url=DEMO_AGENT_A2A_URL,
         version="1.0.0",
         defaultInputModes=["text"],
         defaultOutputModes=["text"],
         capabilities=AgentCapabilities(streaming=False, pushNotifications=False),
-        skills=[job_apply_skill],
+        skills=[search_skill],
         security=security,
         security_schemes=security_schemes,
         preferred_transport="JSONRPC",
@@ -111,8 +105,8 @@ def main(host: str, port: int) -> None:
     )
 
     try:
-        # Create the Demo Job Apply ADK Agent
-        adk_agent = create_demo_job_apply_agent()
+        # Create the Demo Search ADK Agent
+        adk_agent = create_demo_search_agent()  # <-- changed function
 
         # Initialize the ADK Runner
         runner = Runner(
@@ -129,7 +123,7 @@ def main(host: str, port: int) -> None:
         )
 
     except Exception as e:
-        logger.error(f"Failed to initialize Demo Job Apply Agent: {e}", exc_info=True)
+        logger.error(f"Failed to initialize Demo Search Agent: {e}", exc_info=True)
         return
 
     # Set up the A2A request handler
@@ -149,7 +143,7 @@ def main(host: str, port: int) -> None:
     for route in app.routes:
         logging.info(f"-> {route.path} ({route.methods})")
 
-    logger.info(f"🚀 Starting Demo Job Apply Agent server on http://{host}:{port}")
+    logger.info(f"🚀 Starting Demo Search Agent server on http://{host}:{port}")
     logger.info(f"Agent Name: {agent_card.name}, Version: {agent_card.version}")
     if agent_card.skills:
         for skill in agent_card.skills:
