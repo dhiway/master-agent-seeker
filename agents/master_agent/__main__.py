@@ -10,7 +10,13 @@ from master_agent.agent import RoutingAgent
 from a2a.server.apps import A2AStarletteApplication
 from a2a.server.request_handlers import DefaultRequestHandler
 from a2a.server.tasks import InMemoryTaskStore
-from a2a.types import AgentCapabilities, AgentCard, AgentSkill
+from a2a.types import (
+    AgentCapabilities,
+    AgentCard,
+    AgentSkill,
+    APIKeySecurityScheme,
+    SecurityScheme,
+)
 from dotenv import load_dotenv
 from google.adk.artifacts import InMemoryArtifactService
 from google.adk.memory.in_memory_memory_service import InMemoryMemoryService
@@ -25,6 +31,8 @@ from config import (
     MASTER_AGENT_A2A_URL,
     A2A_MASTER_HOST,
     GOOGLE_API_KEY,
+    A2A_MASTER_AGENT_API_KEY,
+    A2A_AUTH_ENABLED,
 )
 
 # In the main file
@@ -59,6 +67,13 @@ def main(host: str, port: int) -> None:
             logger.error("GOOGLE_API_KEY environment variable is required but not set.")
             raise ValueError("GOOGLE_API_KEY is missing.")
 
+        auth_enabled = A2A_AUTH_ENABLED
+        if auth_enabled and not A2A_MASTER_AGENT_API_KEY:
+            logger.warning(
+                "A2A_AUTH_ENABLED is true but A2A_MASTER_AGENT_API_KEY is not set. Authentication will be disabled."
+            )
+            auth_enabled = False
+
         orchestration_skill = AgentSkill(
             id="orchestrate_workflows",
             name="Orchestrate Multi-Agent Workflows",
@@ -74,18 +89,33 @@ def main(host: str, port: int) -> None:
                 "worker-support",
             ],
             examples=[
-                "Can you do outbound call to 91xxxxxxxxx"
+                "Can you do outbound call to 91xxxxxxxxx",
                 "Find delivery jobs in Bangalore",
                 "Suggest training programs for drivers",
             ],
         )
+
+        security_schemes = None
+        security = []
+        if auth_enabled:
+            security_schemes = {
+                "apiKey": SecurityScheme(
+                    root=APIKeySecurityScheme(
+                        type="apiKey",
+                        name="X-API-Key",
+                        in_="header",
+                        description="API key authentication for accessing the Master Agent's.",
+                    )
+                )
+            }
+            security = [{"apiKey": []}]
 
         agent_card = AgentCard(
             id="seeker-master-agent",
             name="Master Agent Orchestrator",
             description=(
                 "A master agent that helps individuals find and apply for blue-collar jobs by orchestrating task delegation "
-                "to specialized agents. It coordinates job searches, profile creation , outbound calls and training recommendations "
+                "to specialized agents. It coordinates job searches, profile creation, outbound calls and training recommendations "
                 "through dynamic multi-agent workflows."
             ),
             url=MASTER_AGENT_A2A_URL,
@@ -94,10 +124,14 @@ def main(host: str, port: int) -> None:
             defaultOutputModes=["text/plain"],
             capabilities=AgentCapabilities(streaming=False, pushNotifications=False),
             skills=[orchestration_skill],
+            security=security,
+            security_schemes=security_schemes,
+            preferred_transport="JSONRPC",
+            protocol_version="0.3.0",
         )
 
         try:
-            adk_agent, routing_agent = await create_master_agent()  # Unpack tuple
+            adk_agent, routing_agent = await create_master_agent()
             runner = Runner(
                 app_name=agent_card.name,
                 agent=adk_agent,
