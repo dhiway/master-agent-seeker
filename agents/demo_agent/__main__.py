@@ -11,7 +11,13 @@ from dotenv import load_dotenv
 from a2a.server.apps import A2AStarletteApplication
 from a2a.server.request_handlers import DefaultRequestHandler
 from a2a.server.tasks import InMemoryTaskStore
-from a2a.types import AgentCapabilities, AgentCard, AgentSkill
+from a2a.types import (
+    AgentCapabilities,
+    AgentCard,
+    AgentSkill,
+    APIKeySecurityScheme,
+    SecurityScheme,
+)
 
 # ADK imports
 from google.adk.artifacts import InMemoryArtifactService
@@ -25,7 +31,14 @@ from demo_agent.agent_executor import DemoADKAgentExecutor
 
 # Load environment variables from .env file
 load_dotenv()
-from config import DEMO_AGENT_A2A_URL, A2A_DEMO_JOB_APPLY_AGENT_PORT, A2A_DEMO_HOST
+from config import (
+    DEMO_AGENT_A2A_URL,
+    A2A_DEMO_JOB_APPLY_AGENT_PORT,
+    A2A_DEMO_HOST,
+    API_KEY,
+)
+
+from demo_agent.middleware.api_key_auth import APIKeyAuthMiddleware
 
 # Basic logging configuration
 logging.basicConfig(level=logging.INFO)
@@ -70,6 +83,18 @@ def main(host: str, port: int) -> None:
         ],
     )
 
+    security_schemes = {
+        "apiKey": SecurityScheme(
+            root=APIKeySecurityScheme(
+                type="apiKey",
+                name="X-API-Key",
+                in_="header",
+                description="API key authentication for accessing the Master Agent's.",
+            )
+        )
+    }
+    security = [{"apiKey": []}]
+
     agent_card = AgentCard(
         name="Demo Job Apply Agent",
         description="An agent that guides users through a simulated job application process by asking questions and filling out a structured form.",
@@ -79,6 +104,10 @@ def main(host: str, port: int) -> None:
         defaultOutputModes=["text"],
         capabilities=AgentCapabilities(streaming=False, pushNotifications=False),
         skills=[job_apply_skill],
+        security=security,
+        security_schemes=security_schemes,
+        preferred_transport="JSONRPC",
+        protocol_version="0.3.0",
     )
 
     try:
@@ -113,6 +142,13 @@ def main(host: str, port: int) -> None:
         agent_card=agent_card, http_handler=request_handler
     )
 
+    app = a2a_app.build()
+
+    app.add_middleware(APIKeyAuthMiddleware, api_key=API_KEY)
+    logging.debug("\n✅ Registered Routes:")
+    for route in app.routes:
+        logging.info(f"-> {route.path} ({route.methods})")
+
     logger.info(f"🚀 Starting Demo Job Apply Agent server on http://{host}:{port}")
     logger.info(f"Agent Name: {agent_card.name}, Version: {agent_card.version}")
     if agent_card.skills:
@@ -120,7 +156,7 @@ def main(host: str, port: int) -> None:
             logger.info(f"  Skill: {skill.name} (ID: {skill.id}, Tags: {skill.tags})")
 
     # Start Uvicorn server
-    uvicorn.run(a2a_app.build(), host=host, port=port)
+    uvicorn.run(app, host=host, port=port)
 
 
 if __name__ == "__main__":
