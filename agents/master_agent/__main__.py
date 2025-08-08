@@ -25,6 +25,7 @@ from google.adk.sessions import InMemorySessionService
 from master_agent.agent import create_master_agent
 from master_agent.agent_executor import MasterAdkAgentExecutor
 from master_agent.middleware.api_key_auth import APIKeyAuthMiddleware
+from master_agent.webhook.routes import routes as webhook_routes
 from config import API_KEY
 from config import (
     A2A_MASTER_AGENT_PORT,
@@ -149,6 +150,7 @@ def main(host: str, port: int) -> None:
                 agent_card=agent_card, http_handler=request_handler
             )
             app = a2a_app.build()
+            app.routes.extend(webhook_routes)
             app.add_middleware(APIKeyAuthMiddleware, api_key=API_KEY)
             logging.debug("\n✅ Registered Routes:")
             for route in app.routes:
