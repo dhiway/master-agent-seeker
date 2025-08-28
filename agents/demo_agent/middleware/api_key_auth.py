@@ -15,12 +15,8 @@ class APIKeyAuthMiddleware(BaseHTTPMiddleware):
         self.api_key = api_key
 
     async def dispatch(self, request: Request, call_next):
-        print("function called")
         if request.url.path in EXCLUDED_PATHS:
             return await call_next(request)
-        print("request", request)
-        print(request.body)
-        print(request.headers)
         request_api_key = request.headers.get("x-api-key")
         if not request_api_key or request_api_key != self.api_key:
             return JSONResponse(
