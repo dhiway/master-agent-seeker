@@ -4,7 +4,7 @@ import uuid
 from a2a.server.agent_execution import AgentExecutor, RequestContext
 from a2a.server.events import EventQueue
 from a2a.server.tasks import TaskUpdater
-from a2a.types import AgentCard, TaskState, TextPart,Message
+from a2a.types import AgentCard, TaskState, TextPart, Message
 from a2a.utils.errors import ServerError
 from google.adk.agents import Agent
 from google.adk.runners import Runner
@@ -16,6 +16,7 @@ import re
 DEFAULT_USER_ID = "a2a_user_general"
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
+
 
 class DemoADKAgentExecutor:
     def __init__(self, agent: DemoAgent, agent_card: AgentCard, runner: Runner):
@@ -45,12 +46,14 @@ class DemoADKAgentExecutor:
         user_query = user_input_parts[0].text
         logger.info(f"Processing user query: {user_query}")
 
-        if hasattr(self.agent, 'query_handler') and callable(self.agent.query_handler):
+        if hasattr(self.agent, "query_handler") and callable(self.agent.query_handler):
             logger.info("Using agent's custom query_handler")
             try:
                 prompt = self.agent.query_handler(user_query, self.runner)
                 logger.info(f"Passing prompt to runner: {prompt}")
-                user_content = adk_types.UserContent(parts=[adk_types.Part(text=prompt)])
+                user_content = adk_types.UserContent(
+                    parts=[adk_types.Part(text=prompt)]
+                )
                 session = await self._ensure_adk_session(session_id)
 
                 async for event in self.runner.run_async(
@@ -66,25 +69,41 @@ class DemoADKAgentExecutor:
                         ]
                         print("final_parts before processing:", final_parts)
                         response_texts = [part.text for part in final_parts]
-                        is_profile_creation = "create profile" in user_query.lower() or "create profile" in prompt.lower()
+                        is_profile_creation = (
+                            "create profile" in user_query.lower()
+                            or "create profile" in prompt.lower()
+                        )
 
                         # Check for JSON response with status
                         task_status = TaskState.completed
                         response_content = None
                         for text in response_texts:
                             # Strip Markdown code blocks
-                            cleaned_text = re.sub(r'^```json\s*|\s*```$', '', text, flags=re.MULTILINE).strip()
+                            cleaned_text = re.sub(
+                                r"^```json\s*|\s*```$", "", text, flags=re.MULTILINE
+                            ).strip()
                             try:
                                 json_obj = json.loads(cleaned_text)
                                 if isinstance(json_obj, dict) and "status" in json_obj:
                                     status = json_obj.get("status")
                                     response_content = json_obj.get("response")
-                                    if status == "working" or status == "input-required":
+                                    if (
+                                        status == "working"
+                                        or status == "input-required"
+                                    ):
                                         task_status = TaskState.input_required
                                     elif status == "completed":
                                         task_status = TaskState.completed
                                     # Only send the response text, not the full JSON
-                                    final_parts = [TextPart(text=response_content if isinstance(response_content, str) else json.dumps(response_content))]
+                                    final_parts = [
+                                        TextPart(
+                                            text=(
+                                                response_content
+                                                if isinstance(response_content, str)
+                                                else json.dumps(response_content)
+                                            )
+                                        )
+                                    ]
                                     break
                             except json.JSONDecodeError:
                                 continue
@@ -92,21 +111,26 @@ class DemoADKAgentExecutor:
                         # Fallback if no valid JSON status
                         if response_content is None:
                             for text in response_texts:
-                                cleaned_text = re.sub(r'^```json\s*|\s*```$', '', text, flags=re.MULTILINE).strip()
-                                print("11"*50)
+                                cleaned_text = re.sub(
+                                    r"^```json\s*|\s*```$", "", text, flags=re.MULTILINE
+                                ).strip()
+                                print("11" * 50)
                                 print(cleaned_text)
-                                print("11"*50)
+                                print("11" * 50)
                                 try:
                                     json_obj = json.loads(cleaned_text)
-                                    if isinstance(json_obj, dict) and "profile" in json_obj:
+                                    if (
+                                        isinstance(json_obj, dict)
+                                        and "profile" in json_obj
+                                    ):
                                         task_status = TaskState.completed
                                         final_parts = [TextPart(text=cleaned_text)]
                                         break
                                 except json.JSONDecodeError:
                                     print("JSON decode error, treating as plain text.")
-                                    print("00"*50)
+                                    print("00" * 50)
                                     print(cleaned_text)
-                                    print("00"*50)
+                                    print("00" * 50)
                                     if is_profile_creation and "?" in cleaned_text:
                                         task_status = TaskState.input_required
                                         final_parts = [TextPart(text=cleaned_text)]
@@ -119,8 +143,12 @@ class DemoADKAgentExecutor:
                         await updater.add_artifact(final_parts)
                         # Always set status to input-required if that's the task_status
                         await updater.update_status(
-                            TaskState.input_required if task_status == TaskState.input_required else task_status,
-                            final=(task_status == TaskState.completed)
+                            (
+                                TaskState.input_required
+                                if task_status == TaskState.input_required
+                                else task_status
+                            ),
+                            final=(task_status == TaskState.completed),
                         )
                         if task_status == TaskState.completed:
                             break
@@ -161,28 +189,46 @@ class DemoADKAgentExecutor:
                         task_status = TaskState.completed
                         response_content = None
                         for text in response_texts:
-                            cleaned_text = re.sub(r'^```json\s*|\s*```$', '', text, flags=re.MULTILINE).strip()
+                            cleaned_text = re.sub(
+                                r"^```json\s*|\s*```$", "", text, flags=re.MULTILINE
+                            ).strip()
                             try:
                                 json_obj = json.loads(cleaned_text)
                                 if isinstance(json_obj, dict) and "status" in json_obj:
                                     status = json_obj.get("status")
                                     response_content = json_obj.get("response")
-                                    if status == "working" or status == "input-required":
+                                    if (
+                                        status == "working"
+                                        or status == "input-required"
+                                    ):
                                         task_status = TaskState.input_required
                                     elif status == "completed":
                                         task_status = TaskState.completed
                                     # Only send the response text, not the full JSON
-                                    final_parts = [TextPart(text=response_content if isinstance(response_content, str) else json.dumps(response_content))]
+                                    final_parts = [
+                                        TextPart(
+                                            text=(
+                                                response_content
+                                                if isinstance(response_content, str)
+                                                else json.dumps(response_content)
+                                            )
+                                        )
+                                    ]
                                     break
                             except json.JSONDecodeError:
                                 continue
 
                         if response_content is None:
                             for text in response_texts:
-                                cleaned_text = re.sub(r'^```json\s*|\s*```$', '', text, flags=re.MULTILINE).strip()
+                                cleaned_text = re.sub(
+                                    r"^```json\s*|\s*```$", "", text, flags=re.MULTILINE
+                                ).strip()
                                 try:
                                     json_obj = json.loads(cleaned_text)
-                                    if isinstance(json_obj, dict) and "profile" in json_obj:
+                                    if (
+                                        isinstance(json_obj, dict)
+                                        and "profile" in json_obj
+                                    ):
                                         task_status = TaskState.completed
                                         final_parts = [TextPart(text=cleaned_text)]
                                         break
@@ -198,8 +244,12 @@ class DemoADKAgentExecutor:
 
                         await updater.add_artifact(final_parts)
                         await updater.update_status(
-                            TaskState.input_required if task_status == TaskState.input_required else task_status,
-                            final=(task_status == TaskState.completed)
+                            (
+                                TaskState.input_required
+                                if task_status == TaskState.input_required
+                                else task_status
+                            ),
+                            final=(task_status == TaskState.completed),
                         )
                         if task_status == TaskState.completed:
                             break

@@ -69,7 +69,15 @@ def main(host: str, port: int) -> None:
         id="profile_search_agent",
         name="Profile ,resolve url & Search Assistant",
         description="Helps users create profile, resolver provided url ,search for information, services, or resources based on their needs.",
-        tags=["search", "query", "lookup", "discovery", "information", "profile","resolve url"],
+        tags=[
+            "search",
+            "query",
+            "lookup",
+            "discovery",
+            "information",
+            "profile",
+            "resolve url",
+        ],
         examples=[
             "Help me to create profile."
             "help me to resolve this url: https://jsonplaceholder.typicode.com/todos/1"

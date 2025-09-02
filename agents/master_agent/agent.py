@@ -1,5 +1,3 @@
-# ruff: noqa: E501
-# pylint: disable=logging-fstring-interpolation
 import asyncio
 import json
 import uuid
@@ -33,11 +31,11 @@ from config import SUB_AGENT_URLS, MASTER_AGENT_MODEL
 
 load_dotenv()
 logger = logging.getLogger(__name__)
-logger.setLevel(logging.DEBUG) 
+logger.setLevel(logging.DEBUG)
 
-ch = logging.StreamHandler()  
-ch.setLevel(logging.DEBUG)  
-formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+ch = logging.StreamHandler()
+ch.setLevel(logging.DEBUG)
+formatter = logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
 ch.setFormatter(formatter)
 
 logger.addHandler(ch)
@@ -59,7 +57,6 @@ async def convert_part(part: Part, tool_context: ToolContext) -> str:
         return actual.text
 
     return f"Unknown part structure: {part}"
-
 
 
 async def convert_parts(parts: list[Part], tool_context: ToolContext) -> list[str]:
@@ -286,6 +283,7 @@ class RoutingAgent:
             TaskState.failed,
             TaskState.unknown,
         ]
+
         if task.context_id:
             state["context_id"] = task.context_id
         if task.id:
@@ -314,6 +312,13 @@ class RoutingAgent:
         if task.artifacts:
             for artifact in task.artifacts:
                 response_parts.extend(await convert_parts(artifact.parts, tool_context))
+        try:
+            state_dict = dict(state)  # works if State implements Mapping
+        except Exception:
+            state_dict = getattr(state, "__dict__", str(state))
+
+        # print("state", json.dumps(state_dict, indent=2))
+        # print("response part",response_parts)
         return response_parts
 
     async def close(self):

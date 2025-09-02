@@ -3,12 +3,16 @@ from datetime import datetime
 import json
 import os
 import logging
+
 logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)    
+logger = logging.getLogger(__name__)
+
 
 # Load schema dynamically from schema.json
 def load_schema():
-    schema_path = os.path.join(os.path.dirname(__file__), "schemas/profile_questions.json")
+    schema_path = os.path.join(
+        os.path.dirname(__file__), "schemas/profile_questions.json"
+    )
     logging.info(f"Loading schema from {schema_path}")
     try:
         with open(schema_path, "r") as f:

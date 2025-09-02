@@ -13,6 +13,7 @@ from demo_agent.prompt import DEMO_SEARCH_AGENT_PROMPT
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
 
+
 def fetch_url_content(url: str) -> str:
     """
     Fetch content from a given URL and return it as text.
@@ -22,12 +23,12 @@ def fetch_url_content(url: str) -> str:
     try:
         response = requests.get(url, timeout=10)
         response.raise_for_status()
-        content_type = response.headers.get('content-type', '')
+        content_type = response.headers.get("content-type", "")
         logger.info(f"Content-Type: {content_type}")
 
-        if 'application/json' in content_type:
+        if "application/json" in content_type:
             return response.text
-        elif 'text' in content_type or 'html' in content_type:
+        elif "text" in content_type or "html" in content_type:
             return response.text
         else:
             logger.warning(f"Unsupported content type: {content_type}")
@@ -35,6 +36,7 @@ def fetch_url_content(url: str) -> str:
     except requests.RequestException as e:
         logger.error(f"Error fetching URL ({url}): {str(e)}")
         return f"Error fetching URL ({url}): {str(e)}"
+
 
 def evaluate_content(content: str, url: str) -> str:
     """
@@ -66,9 +68,9 @@ def evaluate_content(content: str, url: str) -> str:
         max_summary_length = 200
         if len(content) > max_summary_length:
             summary = content[:max_summary_length]
-            last_period = summary.rfind('.')
+            last_period = summary.rfind(".")
             if last_period != -1:
-                summary = summary[:last_period + 1]
+                summary = summary[: last_period + 1]
             else:
                 summary += "..."
         else:
@@ -79,21 +81,24 @@ def evaluate_content(content: str, url: str) -> str:
             f"Please provide a concise summary of this content and explain its significance."
         )
 
+
 def extract_url_from_query(query: str) -> Optional[str]:
     """
     Extract a URL from the query using regex.
     Returns the first URL found or None if no URL is present.
     """
-    url_pattern = r'(https?://[^\s]+)'
+    url_pattern = r"(https?://[^\s]+)"
     match = re.search(url_pattern, query)
     url = match.group(0) if match else None
     logger.info(f"Extracted URL from query: {url}")
     return url
 
+
 # --- Subclass LlmAgent to support query_handler ---
 class DemoAgent(LlmAgent):
     query_handler: Optional[Callable] = None
     model_config = {"extra": "allow"}
+
 
 def create_demo_search_agent() -> DemoAgent:
     def handle_query(query: str, runner) -> str:
@@ -116,6 +121,6 @@ def create_demo_search_agent() -> DemoAgent:
         description="An agent that dynamically handles user queries, fetching and processing text-based content from URLs or performing searches when no URL is provided.",
         instruction=DEMO_SEARCH_AGENT_PROMPT,
         tools=[google_search],
-        query_handler=handle_query
+        query_handler=handle_query,
     )
     return agent
