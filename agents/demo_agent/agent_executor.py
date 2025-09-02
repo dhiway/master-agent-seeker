@@ -64,6 +64,7 @@ class DemoADKAgentExecutor:
                             for part in event.content.parts
                             if part.text
                         ]
+                        print("final_parts before processing:", final_parts)
                         response_texts = [part.text for part in final_parts]
                         is_profile_creation = "create profile" in user_query.lower() or "create profile" in prompt.lower()
 
@@ -92,6 +93,9 @@ class DemoADKAgentExecutor:
                         if response_content is None:
                             for text in response_texts:
                                 cleaned_text = re.sub(r'^```json\s*|\s*```$', '', text, flags=re.MULTILINE).strip()
+                                print("11"*50)
+                                print(cleaned_text)
+                                print("11"*50)
                                 try:
                                     json_obj = json.loads(cleaned_text)
                                     if isinstance(json_obj, dict) and "profile" in json_obj:
@@ -99,6 +103,10 @@ class DemoADKAgentExecutor:
                                         final_parts = [TextPart(text=cleaned_text)]
                                         break
                                 except json.JSONDecodeError:
+                                    print("JSON decode error, treating as plain text.")
+                                    print("00"*50)
+                                    print(cleaned_text)
+                                    print("00"*50)
                                     if is_profile_creation and "?" in cleaned_text:
                                         task_status = TaskState.input_required
                                         final_parts = [TextPart(text=cleaned_text)]
@@ -107,7 +115,7 @@ class DemoADKAgentExecutor:
                                         task_status = TaskState.completed
                                         final_parts = [TextPart(text=cleaned_text)]
                                         break
-
+                        print("final_parts:", final_parts)
                         await updater.add_artifact(final_parts)
                         # Always set status to input-required if that's the task_status
                         await updater.update_status(

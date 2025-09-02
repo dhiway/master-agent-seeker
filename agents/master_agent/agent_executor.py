@@ -17,6 +17,27 @@ logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
 
 
+
+def extract_parts(event):
+    """Extract TextPart(s) from event content, handling text + function_response."""
+    results = []
+    for part in event.content.parts:
+        # Direct text
+        if getattr(part, "text", None):
+            results.append(TextPart(text=part.text))
+
+        # Function response
+        elif getattr(part, "function_response", None):
+            resp = part.function_response.response
+            if resp and "result" in resp:
+                r = resp["result"]
+                if isinstance(r, list):
+                    results.extend([TextPart(text=str(x)) for x in r])
+                else:
+                    results.append(TextPart(text=str(r)))
+    return results
+
+
 class MasterAdkAgentExecutor(AgentExecutor):
     def __init__(self, agent: Agent, agent_card: AgentCard, runner: Runner):
         self.agent = agent
@@ -79,11 +100,7 @@ class MasterAdkAgentExecutor(AgentExecutor):
                     logger.debug(f"Updated session state: {state}")
 
                 if event.is_final_response():
-                    final_parts = [
-                        TextPart(text=part.text)
-                        for part in event.content.parts
-                        if part.text
-                    ]
+                    final_parts = extract_parts(event)
                     await updater.add_artifact(final_parts)
                     # Only mark as completed if not waiting for input
                     if state.get("session_active", False):

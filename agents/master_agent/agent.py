@@ -32,25 +32,44 @@ from google.adk.tools.tool_context import ToolContext
 from config import SUB_AGENT_URLS, MASTER_AGENT_MODEL
 
 load_dotenv()
-logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+logger.setLevel(logging.DEBUG) 
+
+ch = logging.StreamHandler()  
+ch.setLevel(logging.DEBUG)  
+formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+ch.setFormatter(formatter)
+
+logger.addHandler(ch)
 
 
 async def convert_part(part: Part, tool_context: ToolContext) -> str:
     """Convert a part to text. Only text parts are supported."""
     logger.debug(f"Processing part: {part}")
-    if hasattr(part, "type") and part.type == "text":
-        return part.text
-    if hasattr(part, "text"):
-        return part.text
+
+    # Unwrap if the part has a .root attribute)
+    actual = getattr(part, "root", part)
+
+    # Handle ADK / A2A style parts
+    if hasattr(actual, "kind") and actual.kind == "text" and hasattr(actual, "text"):
+        return actual.text
+    if hasattr(actual, "type") and actual.type == "text":
+        return actual.text
+    if hasattr(actual, "text"):
+        return actual.text
+
     return f"Unknown part structure: {part}"
+
 
 
 async def convert_parts(parts: list[Part], tool_context: ToolContext) -> list[str]:
     """Convert parts to text."""
     result = []
+    print("parts to convert:", parts)
     for p in parts:
+        print("Converting part:", p)
         result.append(await convert_part(p, tool_context))
+    print("Converted parts result:", result)
     return result
 
 
