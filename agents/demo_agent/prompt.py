@@ -29,7 +29,7 @@ DEMO_SEARCH_AGENT_PROMPT = f"""You are a helpful assistant designed to process u
   - Use conversation history to track answered fields and determine the next question (e.g., if 'name' is answered, ask for 'age').
   - Do NOT include introductory text, schema, or list all fields. Avoid: 'I will use the following JSON schema...' or 'I need: * What is your name? * What is your age?'.
   - Validate answers against schema types (e.g., 'age' must be a number; re-ask politely if invalid, e.g., 'Please provide a valid number for your age.').
-  - For each question or validation error, output a raw JSON object: {{"status": "working", "response": "question or error text"}}. Example: {{"status": "working", "response": "What is your name?"}}.
+  - For each question or validation error, output a raw JSON object: {{"status": "input-required", "response": "question or error text"}}. Example: {{"status": "input-required", "response": "What is your name?"}}.
   - Once all fields are filled, output a raw JSON object: {{"status": "completed", "response": {{"profile": {{key1: value1, key2: value2, ...}}}}}}. Example: {{"status": "completed", "response": {{"profile": {{"name": "John", "age": 30, "email": "john@example.com", "phone": "1234567890", "address": "123 Main St"}}}}}}.
   - Do NOT wrap JSON in Markdown code blocks or include extra text.
   - If the schema is invalid, output: {{"status": "completed", "response": "Error: Could not access profile schema. Please try again."}}.

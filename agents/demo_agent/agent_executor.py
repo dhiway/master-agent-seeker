@@ -78,11 +78,12 @@ class DemoADKAgentExecutor:
                                 if isinstance(json_obj, dict) and "status" in json_obj:
                                     status = json_obj.get("status")
                                     response_content = json_obj.get("response")
-                                    if status == "working":
-                                        task_status = TaskState.working
+                                    if status == "working" or status == "input-required":
+                                        task_status = TaskState.input_required
                                     elif status == "completed":
                                         task_status = TaskState.completed
-                                    final_parts = [TextPart(text=json.dumps(response_content) if isinstance(response_content, dict) else response_content)]
+                                    # Only send the response text, not the full JSON
+                                    final_parts = [TextPart(text=response_content if isinstance(response_content, str) else json.dumps(response_content))]
                                     break
                             except json.JSONDecodeError:
                                 continue
@@ -99,7 +100,7 @@ class DemoADKAgentExecutor:
                                         break
                                 except json.JSONDecodeError:
                                     if is_profile_creation and "?" in cleaned_text:
-                                        task_status = TaskState.working
+                                        task_status = TaskState.input_required
                                         final_parts = [TextPart(text=cleaned_text)]
                                         break
                                     else:
@@ -108,7 +109,11 @@ class DemoADKAgentExecutor:
                                         break
 
                         await updater.add_artifact(final_parts)
-                        await updater.update_status(task_status, final=(task_status == TaskState.completed))
+                        # Always set status to input-required if that's the task_status
+                        await updater.update_status(
+                            TaskState.input_required if task_status == TaskState.input_required else task_status,
+                            final=(task_status == TaskState.completed)
+                        )
                         if task_status == TaskState.completed:
                             break
                     else:
@@ -118,7 +123,7 @@ class DemoADKAgentExecutor:
                             if part.text
                         ]
                         await updater.update_status(
-                            TaskState.working,
+                            TaskState.input_required,
                             message=updater.new_agent_message(intermediate_parts),
                         )
             except Exception as e:
@@ -154,11 +159,12 @@ class DemoADKAgentExecutor:
                                 if isinstance(json_obj, dict) and "status" in json_obj:
                                     status = json_obj.get("status")
                                     response_content = json_obj.get("response")
-                                    if status == "working":
-                                        task_status = TaskState.working
+                                    if status == "working" or status == "input-required":
+                                        task_status = TaskState.input_required
                                     elif status == "completed":
                                         task_status = TaskState.completed
-                                    final_parts = [TextPart(text=json.dumps(response_content) if isinstance(response_content, dict) else response_content)]
+                                    # Only send the response text, not the full JSON
+                                    final_parts = [TextPart(text=response_content if isinstance(response_content, str) else json.dumps(response_content))]
                                     break
                             except json.JSONDecodeError:
                                 continue
@@ -174,7 +180,7 @@ class DemoADKAgentExecutor:
                                         break
                                 except json.JSONDecodeError:
                                     if is_profile_creation and "?" in cleaned_text:
-                                        task_status = TaskState.working
+                                        task_status = TaskState.input_required
                                         final_parts = [TextPart(text=cleaned_text)]
                                         break
                                     else:
@@ -183,7 +189,10 @@ class DemoADKAgentExecutor:
                                         break
 
                         await updater.add_artifact(final_parts)
-                        await updater.update_status(task_status, final=(task_status == TaskState.completed))
+                        await updater.update_status(
+                            TaskState.input_required if task_status == TaskState.input_required else task_status,
+                            final=(task_status == TaskState.completed)
+                        )
                         if task_status == TaskState.completed:
                             break
                     else:
@@ -193,7 +202,7 @@ class DemoADKAgentExecutor:
                             if part.text
                         ]
                         await updater.update_status(
-                            TaskState.working,
+                            TaskState.input_required,
                             message=updater.new_agent_message(intermediate_parts),
                         )
             except Exception as e:
