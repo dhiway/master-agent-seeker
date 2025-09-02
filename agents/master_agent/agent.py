@@ -88,7 +88,7 @@ class RoutingAgent:
                     card = await card_resolver.get_agent_card()
                     logger.info(f"Successfully retrieved agent card: {card.name}")
                     remote_connection = RemoteAgentConnections(
-                        agent_card=card, agent_url=address
+                        agent_card=card, agent_url=card.url
                     )
                     self.remote_agent_connections[card.name] = remote_connection
                     self.cards[card.name] = card
