@@ -28,13 +28,18 @@ from google.adk.agents.callback_context import CallbackContext
 from google.adk.agents.readonly_context import ReadonlyContext
 from google.adk.tools.tool_context import ToolContext
 from config import SUB_AGENT_URLS, MASTER_AGENT_MODEL
+import os
 
 load_dotenv()
+log_level = os.getenv("LOG_LEVEL", "INFO").upper()
+
+numeric_level = getattr(logging, log_level, logging.INFO)
+
 logger = logging.getLogger(__name__)
-logger.setLevel(logging.DEBUG)
+logger.setLevel(numeric_level)
 
 ch = logging.StreamHandler()
-ch.setLevel(logging.DEBUG)
+ch.setLevel(numeric_level)
 formatter = logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
 ch.setFormatter(formatter)
 

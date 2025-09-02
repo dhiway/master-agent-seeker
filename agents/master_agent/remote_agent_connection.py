@@ -21,7 +21,19 @@ from config import A2A_AUTH_ENABLED, SUB_AGENT_KEYS
 from dotenv import load_dotenv
 
 load_dotenv()
+log_level = os.getenv("LOG_LEVEL", "INFO").upper()
+
+numeric_level = getattr(logging, log_level, logging.INFO)
+
 logger = logging.getLogger(__name__)
+logger.setLevel(numeric_level)
+
+ch = logging.StreamHandler()
+ch.setLevel(numeric_level)
+formatter = logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
+ch.setFormatter(formatter)
+
+logger.addHandler(ch)
 
 
 TaskCallbackArg = Task | TaskStatusUpdateEvent | TaskArtifactUpdateEvent

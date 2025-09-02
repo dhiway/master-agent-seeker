@@ -16,8 +16,19 @@ import re
 DEFAULT_USER_ID = os.getenv(
     "MASTER_AGENT_USER_ID", f"a2a_master_agent_{uuid.uuid4().hex}"
 )
+log_level = os.getenv("LOG_LEVEL", "INFO").upper()
+
+numeric_level = getattr(logging, log_level, logging.INFO)
+
 logger = logging.getLogger(__name__)
-logger.setLevel(logging.INFO)
+logger.setLevel(numeric_level)
+
+ch = logging.StreamHandler()
+ch.setLevel(numeric_level)
+formatter = logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
+ch.setFormatter(formatter)
+
+logger.addHandler(ch)
 
 
 def extract_parts(event):
