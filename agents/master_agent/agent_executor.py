@@ -107,6 +107,7 @@ class MasterAdkAgentExecutor:
                         ),
                         final=(task_status == TaskState.input_required),
                     )
+                    logger.debug("Final task_status: %s", task_status)
                     if task_status == TaskState.completed:
                         break
                 else:

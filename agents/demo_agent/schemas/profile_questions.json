@@ -1,7 +1,5 @@
 {
   "name": {"type": "string"},
   "age": {"type": "number"},
-  "email": {"type": "string"},
-  "phone": {"type": "string"},
-  "address": {"type": "string"}
+  "email": {"type": "string"}
 }

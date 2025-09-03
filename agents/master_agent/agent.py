@@ -209,7 +209,7 @@ class RoutingAgent:
 
         request = MessageSendParams(
             message=Message(
-                role="user",
+                role="agent",
                 parts=[TextPart(text=message)],
                 message_id=message_id,
                 context_id=context_id,
@@ -280,8 +280,13 @@ class RoutingAgent:
                 else task_id
             )
             return await convert_parts(response.parts, tool_context)
+        logger.debug(f"Response type from {agent_name}: {type(response)}")
+        logger.debug(f"Response content from {agent_name}: {response}")
 
         task: Task = response
+        logger.debug("Task received: %s", task)
+        logger.debug("Task details -> id: %s | state: %s | session: %s", getattr(task, "id", None), getattr(task, "state", None), getattr(task, "session_id", None))
+
         state["session_active"] = task.status.state not in [
             TaskState.completed,
             TaskState.canceled,
@@ -307,7 +312,7 @@ class RoutingAgent:
         elif task.status.state == TaskState.failed:
             raise ValueError(f"Agent {agent_name} task {task.id} failed")
         elif task.status.state == TaskState.completed:
-            state["session_active"] = False  # Reset session activity
+            state["session_active"] = False 
 
         response_parts = []
         if task.status.message:
@@ -322,8 +327,9 @@ class RoutingAgent:
         except Exception:
             state_dict = getattr(state, "__dict__", str(state))
 
-        # print("state", json.dumps(state_dict, indent=2))
-        # print("response part",response_parts)
+        logger.debug("Current state dict:\n%s", json.dumps(state_dict, indent=2))
+        logger.debug("Response parts return from send_message: %s", response_parts)
+
         return response_parts
 
     async def close(self):

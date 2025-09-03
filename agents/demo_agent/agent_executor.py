@@ -12,10 +12,21 @@ from google.genai import types as adk_types
 import json
 from demo_agent.agent import DemoAgent
 import re
-
+import os
 DEFAULT_USER_ID = "a2a_user_general"
+log_level = os.getenv("LOG_LEVEL", "INFO").upper()
+
+numeric_level = getattr(logging, log_level, logging.INFO)
+
 logger = logging.getLogger(__name__)
-logger.setLevel(logging.INFO)
+logger.setLevel(numeric_level)
+
+ch = logging.StreamHandler()
+ch.setLevel(numeric_level)
+formatter = logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
+ch.setFormatter(formatter)
+
+logger.addHandler(ch)
 
 
 class DemoADKAgentExecutor:
@@ -67,6 +78,7 @@ class DemoADKAgentExecutor:
                             for part in event.content.parts
                             if part.text
                         ]
+                        print("final_parts before processing:", final_parts)
                         logger.debug("final_parts before processing:", final_parts)
                         response_texts = [part.text for part in final_parts]
                         is_profile_creation = (
