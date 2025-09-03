@@ -228,7 +228,7 @@ class RoutingAgent:
                 response = await client.send_message(
                     request, task_id, self.task_callback
                 )
-                logger.debug(f"Received response from {agent_name}: {response}")
+                logger.debug(f"Received response from  {agent_name}: {response}")
                 break
             except (httpx.ConnectError, httpx.TimeoutException) as e:
                 logger.error(
@@ -285,7 +285,12 @@ class RoutingAgent:
 
         task: Task = response
         logger.debug("Task received: %s", task)
-        logger.debug("Task details -> id: %s | state: %s | session: %s", getattr(task, "id", None), getattr(task, "state", None), getattr(task, "session_id", None))
+        logger.debug(
+            "Task details -> id: %s | state: %s | session: %s",
+            getattr(task, "id", None),
+            getattr(task, "state", None),
+            getattr(task, "session_id", None),
+        )
 
         state["session_active"] = task.status.state not in [
             TaskState.completed,
@@ -312,7 +317,7 @@ class RoutingAgent:
         elif task.status.state == TaskState.failed:
             raise ValueError(f"Agent {agent_name} task {task.id} failed")
         elif task.status.state == TaskState.completed:
-            state["session_active"] = False 
+            state["session_active"] = False
 
         response_parts = []
         if task.status.message:
