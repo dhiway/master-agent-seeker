@@ -50,28 +50,36 @@ async def convert_part(part: Part, tool_context: ToolContext) -> str:
     """Convert a part to text. Only text parts are supported."""
     logger.debug(f"Processing part: {part}")
 
-    # Unwrap if the part has a .root attribute)
     actual = getattr(part, "root", part)
 
     # Handle ADK / A2A style parts
     if hasattr(actual, "kind") and actual.kind == "text" and hasattr(actual, "text"):
+        logger.debug(f"Extracted text from TextPart: {actual.text}")
         return actual.text
-    if hasattr(actual, "type") and actual.type == "text":
+    if hasattr(actual, "type") and actual.type == "text" and hasattr(actual, "text"):
+        logger.debug(f"Extracted text from part with type=text: {actual.text}")
         return actual.text
     if hasattr(actual, "text"):
+        logger.debug(f"Extracted text from fallback: {actual.text}")
         return actual.text
 
+    logger.warning(f"Unknown part structure: {part}")
     return f"Unknown part structure: {part}"
 
 
 async def convert_parts(parts: list[Part], tool_context: ToolContext) -> list[str]:
     """Convert parts to text."""
+    logger.debug(f"Parts to convert: {parts}")
     result = []
-    print("parts to convert:", parts)
     for p in parts:
-        print("Converting part:", p)
-        result.append(await convert_part(p, tool_context))
-    print("Converted parts result:", result)
+        logger.debug(f"Converting part: {p}")
+        converted = await convert_part(p, tool_context)
+        logger.debug(f"Converted part result: {converted}")
+        if converted and not converted.startswith("Unknown part structure"):
+            result.append(converted)
+        else:
+            logger.warning(f"Skipping invalid part: {p}")
+    logger.debug(f"Converted parts result: {result}")
     return result
 
 
@@ -207,6 +215,22 @@ class RoutingAgent:
         context_id = state.get("context_id", None)
         message_id = state.get("message_id", str(uuid.uuid4()))
 
+        # Reset task_id if the previous task is completed or session is inactive
+        if not state.get("session_active", False) or (
+            task_id
+            and client.last_task
+            and client.last_task.status.state == TaskState.completed
+        ):
+            task_id = None
+            state["task_id"] = None
+            state["context_id"] = (
+                None  # Optionally reset context_id to start a fresh session
+            )
+            state["session_active"] = True
+            logger.debug(
+                f"Reset session for agent {agent_name}: task_id and context_id cleared"
+            )
+
         request = MessageSendParams(
             message=Message(
                 role="agent",
@@ -228,7 +252,7 @@ class RoutingAgent:
                 response = await client.send_message(
                     request, task_id, self.task_callback
                 )
-                logger.debug(f"Received response from  {agent_name}: {response}")
+                logger.debug(f"Received response from {agent_name}: {response}")
                 break
             except (httpx.ConnectError, httpx.TimeoutException) as e:
                 logger.error(
@@ -241,7 +265,28 @@ class RoutingAgent:
                 logger.error(
                     f"Max retries reached for {agent_name}. Giving up.", exc_info=True
                 )
-                raise ValueError(f"Agent {agent_name} is unavailable")
+                state["session_active"] = False
+                return [
+                    TextPart(
+                        text=f"Error: Unable to communicate with {agent_name}: {str(e)}"
+                    )
+                ]
+            except JSONRPCError as e:
+                if e.code == -32602 and "terminal state" in e.message:
+                    logger.warning(f"Task in terminal state: {e.message}")
+                    state["task_id"] = None
+                    state["context_id"] = None
+                    state["session_active"] = False
+                    return [
+                        TextPart(
+                            text=f"Task completed or terminated: {e.message}. Please start a new task."
+                        )
+                    ]
+                logger.error(f"JSON-RPC error from {agent_name}: {e}")
+                state["session_active"] = False
+                return [
+                    TextPart(text=f"Error from sub-agent {agent_name}: {e.message}")
+                ]
 
         if isinstance(response, JSONRPCError):
             logger.error(
@@ -255,20 +300,25 @@ class RoutingAgent:
             logger.error(
                 f"Sub-agent {agent_name} returned error: code={response.error.code}, message={response.error.message}"
             )
+            if (
+                response.error.code == -32602
+                and "terminal state" in response.error.message
+            ):
+                logger.warning(f"Task in terminal state: {response.error.message}")
+                state["task_id"] = None
+                state["context_id"] = None
+                state["session_active"] = False
+                return [
+                    TextPart(
+                        text=f"Task completed or terminated: {response.error.message}. Please start a new task."
+                    )
+                ]
             state["session_active"] = False
             return [
                 TextPart(
                     text=f"Error from sub-agent {agent_name}: {response.error.message}"
                 )
             ]
-
-        if self.task_callback and isinstance(response, Task):
-            try:
-                self.task_callback(response, client.card)
-            except Exception as e:
-                logger.error(
-                    f"Task callback failed for task {task_id}: {e}", exc_info=True
-                )
 
         if isinstance(response, Message):
             state["context_id"] = (
@@ -280,18 +330,17 @@ class RoutingAgent:
                 else task_id
             )
             return await convert_parts(response.parts, tool_context)
-        logger.debug(f"Response type from {agent_name}: {type(response)}")
-        logger.debug(f"Response content from {agent_name}: {response}")
 
         task: Task = response
         logger.debug("Task received: %s", task)
         logger.debug(
             "Task details -> id: %s | state: %s | session: %s",
             getattr(task, "id", None),
-            getattr(task, "state", None),
-            getattr(task, "session_id", None),
+            getattr(task.status, "state", None),
+            getattr(task, "context_id", None),
         )
 
+        # Update session state based on task status
         state["session_active"] = task.status.state not in [
             TaskState.completed,
             TaskState.canceled,
@@ -307,28 +356,45 @@ class RoutingAgent:
             f"Updated state with task_id: {task.id}, context_id: {task.context_id}"
         )
 
-        # Check if the task requires input and escalate if necessary
+        # Check task state and handle accordingly
         if task.status.state == TaskState.input_required:
             tool_context.actions.skip_summarization = True
             tool_context.actions.escalate = True
             state["session_active"] = True
-        elif task.status.state == TaskState.canceled:
-            raise ValueError(f"Agent {agent_name} task {task.id} is cancelled")
-        elif task.status.state == TaskState.failed:
-            raise ValueError(f"Agent {agent_name} task {task.id} failed")
+        elif task.status.state in [TaskState.canceled, TaskState.failed]:
+            state["task_id"] = None
+            state["context_id"] = None
+            raise ValueError(f"Agent {agent_name} task {task.id} {task.status.state}")
         elif task.status.state == TaskState.completed:
+            state["task_id"] = None
+            state["context_id"] = None
             state["session_active"] = False
+            logger.debug(f"Cleared session for agent {agent_name} on task completion")
 
         response_parts = []
         if task.status.message:
-            response_parts.extend(
-                await convert_parts(task.status.message.parts, tool_context)
-            )
+            converted = await convert_parts(task.status.message.parts, tool_context)
+            logger.debug(f"Converted status message parts: {converted}")
+            response_parts.extend(converted)
         if task.artifacts:
             for artifact in task.artifacts:
-                response_parts.extend(await convert_parts(artifact.parts, tool_context))
+                converted = await convert_parts(artifact.parts, tool_context)
+                logger.debug(f"Converted artifact parts: {converted}")
+                response_parts.extend(converted)
+        # Fallback to client.last_task.artifacts if task.artifacts is empty and task is completed
+        if (
+            not response_parts
+            and task.status.state == TaskState.completed
+            and client.last_task
+            and client.last_task.artifacts
+        ):
+            for artifact in client.last_task.artifacts:
+                converted = await convert_parts(artifact.parts, tool_context)
+                logger.debug(f"Converted last_task artifact parts: {converted}")
+                response_parts.extend(converted)
+
         try:
-            state_dict = dict(state)  # works if State implements Mapping
+            state_dict = dict(state)
         except Exception:
             state_dict = getattr(state, "__dict__", str(state))
 

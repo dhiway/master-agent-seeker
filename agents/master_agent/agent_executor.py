@@ -4,14 +4,13 @@ import os
 from a2a.server.agent_execution import AgentExecutor, RequestContext
 from a2a.server.events import EventQueue
 from a2a.server.tasks import TaskUpdater
-from a2a.types import AgentCard, TaskState, TextPart, Message
+from a2a.types import AgentCard, TaskState, TextPart, Message, Role
 from a2a.utils.errors import ServerError
 from google.adk.agents import Agent
 from google.adk.runners import Runner
 from google.genai import types as adk_types
 import json
 from master_agent.agent import RoutingAgent
-import re
 
 DEFAULT_USER_ID = os.getenv(
     "MASTER_AGENT_USER_ID", f"a2a_master_agent_{uuid.uuid4().hex}"
@@ -85,13 +84,16 @@ class MasterAdkAgentExecutor:
                 session_id=session_id,
                 new_message=user_content,
             ):
+                logger.debug(f"Processing event: {event}")
                 if event.is_final_response():
                     final_parts = extract_parts(event)
+                    logger.debug(f"Final parts extracted: {final_parts}")
 
                     task_status = TaskState.completed
                     actions = getattr(event, "actions", None)
                     if actions and getattr(actions, "state_delta", None):
                         state_delta = actions.state_delta
+                        logger.debug(f"State delta: {state_delta}")
 
                         if state_delta.get("session_active", False):
                             task_status = TaskState.input_required
@@ -111,19 +113,27 @@ class MasterAdkAgentExecutor:
                     if task_status == TaskState.completed:
                         break
                 else:
-
                     intermediate_parts = [
                         TextPart(text=part.text)
                         for part in event.content.parts
                         if part.text
                     ]
+                    logger.debug(f"Intermediate parts: {intermediate_parts}")
                     await updater.update_status(
                         TaskState.working,
                         message=updater.new_agent_message(intermediate_parts),
                     )
         except Exception as e:
-            logger.exception(f"Error running ADK runner: {e}")
-            error_message = Message(parts=[TextPart(text=str(e))])
+            logger.error(f"Error running ADK runner: {str(e)}", exc_info=True)
+
+            error_message = Message(
+                message_id=str(uuid.uuid4()),
+                role=Role.agent,
+                parts=[TextPart(text=f"Error: {str(e)}")],
+                context_id=session_id,
+                task_id=task_id,
+            )
+            logger.debug(f"Constructed error message: {error_message}")
             await updater.failed(error_message)
 
     async def cancel(self, context: RequestContext, event_queue: EventQueue):
