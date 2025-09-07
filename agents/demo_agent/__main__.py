@@ -66,14 +66,21 @@ def main(host: str, port: int) -> None:
 
     # Define AgentCard for Demo Search Agent
     search_skill = AgentSkill(
-        id="search_agent",
-        name="Information Search Assistant",
-        description="Helps users search for information, services, or resources based on their needs.",
-        tags=["search", "query", "lookup", "discovery", "information"],
+        id="profile_search_agent",
+        name="Profile ,resolve url & Search Assistant",
+        description="Helps users create profile, resolver provided url ,search for information, services, or resources based on their needs.",
+        tags=[
+            "search",
+            "query",
+            "lookup",
+            "discovery",
+            "information",
+            "profile",
+            "resolve url",
+        ],
         examples=[
-            "Find me the best jobs in Bangalore.",
-            "Show me available apartments nearby.",
-            "Search for tutorials on blockchain basics.",
+            "Help me to create profile."
+            "help me to resolve this url: https://jsonplaceholder.typicode.com/todos/1"
         ],
     )
 
@@ -90,8 +97,8 @@ def main(host: str, port: int) -> None:
     security = [{"apiKey": []}]
 
     agent_card = AgentCard(
-        name="Demo Search Agent",
-        description="An agent that helps users search for relevant information or services using natural language.",
+        name="Demo Profile & Search Agent",
+        description="An agent that helps users create profile, resolver provided url ,  search for relevant information or services using natural language.",
         url=DEMO_AGENT_A2A_URL,
         version="1.0.0",
         defaultInputModes=["text"],

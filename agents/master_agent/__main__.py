@@ -40,7 +40,17 @@ from config import (
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
+log_level = os.getenv("LOG_LEVEL", "INFO").upper()
+
+numeric_level = getattr(logging, log_level, logging.INFO)
+
 logger = logging.getLogger(__name__)
+logger.setLevel(numeric_level)
+
+ch = logging.StreamHandler()
+ch.setLevel(numeric_level)
+
+logger.addHandler(ch)
 
 # Load environment variables from .env file
 load_dotenv()
@@ -79,7 +89,7 @@ def main(host: str, port: int) -> None:
             id="orchestrate_workflows",
             name="Orchestrate Multi-Agent Workflows",
             description=(
-                "Understands blue-collar job seeker requests and delegates tasks like profile creation, job discovery, "
+                "Understands blue-collar job seeker requests and delegates tasks like profile creation, skill assessment, "
                 "skill verifications to sub-agents."
             ),
             tags=[
@@ -90,9 +100,7 @@ def main(host: str, port: int) -> None:
                 "worker-support",
             ],
             examples=[
-                "Can you do outbound call to 91xxxxxxxxx",
-                "Find delivery jobs in Bangalore",
-                "Suggest training programs for drivers",
+                "help me to do tailor assessment",
             ],
         )
 
