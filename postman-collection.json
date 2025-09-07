@@ -40,7 +40,7 @@
 				],
 				"body": {
 					"mode": "raw",
-					"raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"method\": \"message/send\",\n  \"params\": {\n    \"message\": {\n      \"messageId\": \"msg-002\",\n      \"role\": \"user\",\n      \"parts\": [\n        {\n         \"text\": \"what can you do ?\" \n        }\n      ]\n    }\n  },\n  \"id\": \"1\"\n}\n",
+					"raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"method\": \"message/send\",\n  \"params\": {\n    \"message\": {\n       \"contextId\": \"context-112233233\",\n      \"messageId\": \"msg-001\",\n      \"role\": \"user\",\n      \"parts\": [\n        {\n         \"text\": \"help me to do tailor  assessment\"\n        }\n      ]\n    }\n  },\n  \"id\": \"1\"\n}\n",
 					"options": {
 						"raw": {
 							"language": "json"
@@ -48,9 +48,9 @@
 					}
 				},
 				"url": {
-					"raw": "{{PROD_URL}}",
+					"raw": "{{LOCAL_URL}}",
 					"host": [
-						"{{PROD_URL}}"
+						"{{LOCAL_URL}}"
 					]
 				}
 			},
@@ -174,6 +174,66 @@
 					],
 					"cookie": [],
 					"body": "{\n    \"id\": \"100\",\n    \"jsonrpc\": \"2.0\",\n    \"result\": {\n        \"artifacts\": [\n            {\n                \"artifactId\": \"da15ace1-41c7-44b1-bb2c-665358c6e087\",\n                \"parts\": [\n                    {\n                        \"kind\": \"text\",\n                        \"text\": \"I can delegate tasks to remote agents to assist you with your job-seeking needs. For example, I can connect you with an agent that can make outbound calls. What can I help you with today?\"\n                    }\n                ]\n            }\n        ],\n        \"contextId\": \"8ec9b3ec-5095-400c-940f-a6f20aaf7ebd\",\n        \"history\": [\n            {\n                \"contextId\": \"8ec9b3ec-5095-400c-940f-a6f20aaf7ebd\",\n                \"kind\": \"message\",\n                \"messageId\": \"msg-002\",\n                \"parts\": [\n                    {\n                        \"kind\": \"text\",\n                        \"text\": \"what can you do ?\"\n                    }\n                ],\n                \"role\": \"user\",\n                \"taskId\": \"336e8ce7-c0b5-42e4-9e4f-265906ec5424\"\n            }\n        ],\n        \"id\": \"336e8ce7-c0b5-42e4-9e4f-265906ec5424\",\n        \"kind\": \"task\",\n        \"status\": {\n            \"state\": \"completed\",\n            \"timestamp\": \"2025-08-06T17:59:29.739500+00:00\"\n        }\n    }\n}"
+				},
+				{
+					"name": "sample request",
+					"originalRequest": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "Accept",
+								"value": "application/json",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"method\": \"message/send\",\n  \"params\": {\n    \"message\": {\n    \"contextId\": \"context-1234\",\n      \"messageId\": \"msg-001\",\n      \"role\": \"user\",\n      \"parts\": [\n        {\n         \"text\": \"https://storage.googleapis.com/onest-job-storage/job/id1756703415648\"\n        }\n      ]\n    }\n  },\n  \"id\": \"1\"\n}\n",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{PROD_URL}}",
+							"host": [
+								"{{PROD_URL}}"
+							]
+						}
+					},
+					"status": "OK",
+					"code": 200,
+					"_postman_previewlanguage": "",
+					"header": [
+						{
+							"key": "Server",
+							"value": "nginx/1.24.0 (Ubuntu)"
+						},
+						{
+							"key": "Date",
+							"value": "Sun, 07 Sep 2025 10:02:41 GMT"
+						},
+						{
+							"key": "Content-Type",
+							"value": "application/json"
+						},
+						{
+							"key": "Content-Length",
+							"value": "1565"
+						},
+						{
+							"key": "Connection",
+							"value": "keep-alive"
+						}
+					],
+					"cookie": [],
+					"body": "{\n    \"id\": \"1\",\n    \"jsonrpc\": \"2.0\",\n    \"result\": {\n        \"artifacts\": [\n            {\n                \"artifactId\": \"ec68c252-ef6f-4894-82ca-3982e147303e\",\n                \"parts\": [\n                    {\n                        \"kind\": \"text\",\n                        \"text\": \"Okay, I have the results from the stitching quality assessment.\\n\\n**Detailed Analysis:**\\n\\n*   **Quality Rating:** 7/10\\n*   **Stitch Type:** Appears to be a straight stitch with some variations in length.\\n*   **Skill Level:** Advanced\\n*   **Technical Issues:**\\n    *   Minor tension variations evident in some areas.\\n    *   Seam straightness shows slight deviations upon close inspection.\\n*   **Improvement Tips:**\\n    *   Focus on maintaining consistent thread tension for a more uniform appearance.\\n    *   Utilize seam guides or marking tools to ensure perfectly straight lines.\\n    *   Practice controlling stitch length for a more professional finish.\"\n                    }\n                ]\n            }\n        ],\n        \"contextId\": \"context-1234\",\n        \"history\": [\n            {\n                \"contextId\": \"context-1234\",\n                \"kind\": \"message\",\n                \"messageId\": \"msg-001\",\n                \"parts\": [\n                    {\n                        \"kind\": \"text\",\n                        \"text\": \"https://storage.googleapis.com/onest-job-storage/job/id1756703415648\"\n                    }\n                ],\n                \"role\": \"user\",\n                \"taskId\": \"f1ac4f89-e901-4b67-ac2e-3fa40a4db433\"\n            },\n            {\n                \"contextId\": \"context-1234\",\n                \"kind\": \"message\",\n                \"messageId\": \"767bec39-dfa2-4959-81e1-a64ee3726173\",\n                \"parts\": [],\n                \"role\": \"agent\",\n                \"taskId\": \"f1ac4f89-e901-4b67-ac2e-3fa40a4db433\"\n            },\n            {\n                \"contextId\": \"context-1234\",\n                \"kind\": \"message\",\n                \"messageId\": \"aedba3a1-6116-4017-84a2-61a8ccd56665\",\n                \"parts\": [],\n                \"role\": \"agent\",\n                \"taskId\": \"f1ac4f89-e901-4b67-ac2e-3fa40a4db433\"\n            }\n        ],\n        \"id\": \"f1ac4f89-e901-4b67-ac2e-3fa40a4db433\",\n        \"kind\": \"task\",\n        \"status\": {\n            \"state\": \"input-required\",\n            \"timestamp\": \"2025-09-07T10:02:41.181358+00:00\"\n        }\n    }\n}"
 				}
 			]
 		}
@@ -203,28 +263,27 @@
 	"variable": [
 		{
 			"key": "LOCAL_URL",
-			"value": "localhost:8001",
-			"type": "string"
+			"value": "http://0.0.0.0:8002"
 		},
 		{
 			"key": "PROD_URL",
-			"value": "https://master-agent-onest.dhiway.net",
-			"type": "string"
+			"value": "https://master-agent-onest.dhiway.net"
 		},
 		{
-			"key": "demo_url",
-			"value": "https://sub-agent-onest.dhiway.net",
-			"type": "string"
+			"key": "DEMO_URL",
+			"value": "https://sub-agent-onest.dhiway.net"
 		},
 		{
 			"key": "SUB_URL",
-			"value": "http://agent.stage.dialflo.ai/",
-			"type": "string"
+			"value": "http://agent.stage.dialflo.ai/"
 		},
 		{
 			"key": "API_KEY",
-			"value": "",
-			"type": "string"
+			"value": "284a9243c266b73f88de218d8f734af5c1d8b930890c1404249287faff04bb5f"
+		},
+		{
+			"key": "URL",
+			"value": "http://3.7.108.77:5000"
 		}
 	]
 }
