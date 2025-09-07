@@ -89,7 +89,7 @@ def main(host: str, port: int) -> None:
             id="orchestrate_workflows",
             name="Orchestrate Multi-Agent Workflows",
             description=(
-                "Understands blue-collar job seeker requests and delegates tasks like profile creation, job discovery, "
+                "Understands blue-collar job seeker requests and delegates tasks like profile creation, skill assessment, "
                 "skill verifications to sub-agents."
             ),
             tags=[
@@ -100,9 +100,7 @@ def main(host: str, port: int) -> None:
                 "worker-support",
             ],
             examples=[
-                "Can you do outbound call to 91xxxxxxxxx",
-                "Find delivery jobs in Bangalore",
-                "Suggest training programs for drivers",
+                "help me to do tailor assessment",
             ],
         )
 
