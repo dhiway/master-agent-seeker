@@ -13,9 +13,12 @@ from a2a.types import (
     Task,
     TaskArtifactUpdateEvent,
     TaskStatusUpdateEvent,
+    TaskStatus,
+    TaskState,
 )
 import logging
 import os
+import asyncio
 from config import A2A_AUTH_ENABLED, SUB_AGENT_KEYS
 from dotenv import load_dotenv
 
@@ -45,6 +48,7 @@ class RemoteAgentConnections:
         self.card = agent_card
         self.pending_tasks = set()
         self.api_key = None
+        self.last_task = None  # Store the last Task for accumulation
         if A2A_AUTH_ENABLED:
             normalized_url = agent_url.rstrip("/")
             self.api_key = SUB_AGENT_KEYS.get(normalized_url)
@@ -86,53 +90,64 @@ class RemoteAgentConnections:
             self.client.headers.update(headers)
         try:
             if self.card.capabilities.streaming:
-                task = None
-                async for response in self.agent_client.send_message_streaming(
-                    SendStreamingMessageRequest(id=request_id, params=request)
-                ):
-                    logger.debug(f"Streaming response: {response}")
-                    logger.debug("=======")
-                    if not response.root.result:
-                        logger.error(
-                            f"Streaming error: code={response.root.error.code}, message={response.root.error.message}"
-                        )
-                        return response.root.error
-                    event = response.root.result
-                    logger.debug(f"Event type: {type(event)}")
-                    logger.debug(f"Event content: {event}")
-                    if isinstance(event, Message):
-                        logger.debug(f"Message parts: {event.parts}")
-                        return event
-                    if event:
-                        # Use default callback if none provided
-                        callback = task_callback or self._default_task_callback
-                        logger.debug(f"Invoking task callback with event: {event}")
-                        task = callback(event, self.card)
-                        logger.debug(f"Task callback returned: {task}")
-                        if task is None and hasattr(event, "final") and event.final:
-                            logger.warning(
-                                f"Task callback returned None for final event: {event}"
-                            )
-                            if isinstance(event, TaskStatusUpdateEvent):
-                                task = Task(
-                                    id=event.task_id,
-                                    context_id=event.context_id,
-                                    status=event.status,
-                                    history=[],
-                                    artifacts=[],
-                                    kind="task",
+                self.last_task = None
+                try:
+                    async with asyncio.timeout(60):
+                        async for response in self.agent_client.send_message_streaming(
+                            SendStreamingMessageRequest(id=request_id, params=request)
+                        ):
+                            logger.debug(f"Streaming response: {response}")
+                            logger.debug("=======")
+                            if not response.root.result:
+                                logger.error(
+                                    f"Streaming error: code={response.root.error.code}, message={response.root.error.message}"
                                 )
-                                logger.debug(f"Created default Task: {task}")
-                    if hasattr(event, "final") and event.final:
-                        break
-                if task is None:
-                    logger.error(
-                        f"No valid Task returned from streaming for {self.card.name}"
-                    )
+                                if (
+                                    response.root.error.code == -32602
+                                    and "terminal state" in response.root.error.message
+                                ):
+                                    logger.warning(
+                                        f"Task {request_id} is in terminal state: {response.root.error.message}"
+                                    )
+                                    if self.last_task:
+                                        return self.last_task
+                                    return JSONRPCError(
+                                        code=response.root.error.code,
+                                        message=response.root.error.message,
+                                    )
+                                return response.root.error
+                            event = response.root.result
+                            logger.debug(f"Event type: {type(event)}")
+                            logger.debug(f"Event content: {event}")
+                            if isinstance(event, Message):
+                                logger.debug(f"Message parts: {event.parts}")
+                                return event
+                            if event:
+                                callback = task_callback or self._default_task_callback
+                                logger.debug(
+                                    f"Invoking task callback with event: {event}"
+                                )
+                                task = callback(event, self.card)
+                                logger.debug(f"Task callback returned: {task}")
+                                self.last_task = task
+                            if hasattr(event, "final") and event.final:
+                                break
+                    if self.last_task is None:
+                        logger.error(
+                            f"No valid Task returned from streaming for {self.card.name}"
+                        )
+                        raise ValueError(
+                            f"No valid Task returned from streaming for {self.card.name}"
+                        )
+                    return self.last_task
+                except asyncio.TimeoutError:
+                    logger.error(f"Streaming timeout for {self.card.name}")
+                    if self.last_task:
+                        logger.debug(f"Returning last task: {self.last_task}")
+                        return self.last_task
                     raise ValueError(
-                        f"No valid Task returned from streaming for {self.card.name}"
+                        f"Streaming timeout and no valid Task for {self.card.name}"
                     )
-                return task
             response = await self.agent_client.send_message(
                 SendMessageRequest(id=request_id, params=request)
             )
@@ -144,6 +159,19 @@ class RemoteAgentConnections:
                 if response.root.error.code == 401:
                     logger.warning(
                         f"Authentication failed for {self.card.name}: Invalid or missing API key"
+                    )
+                if (
+                    response.root.error.code == -32602
+                    and "terminal state" in response.root.error.message
+                ):
+                    logger.warning(
+                        f"Task {request_id} is in terminal state: {response.root.error.message}"
+                    )
+                    if self.last_task:
+                        return self.last_task
+                    return JSONRPCError(
+                        code=response.root.error.code,
+                        message=response.root.error.message,
                     )
                 return response.root.error
             if isinstance(response.root.result, Message):
@@ -158,6 +186,7 @@ class RemoteAgentConnections:
                     raise ValueError(
                         f"Task callback returned None for non-streaming response"
                     )
+                self.last_task = task
                 return task
             return response.root.result
         except httpx.HTTPStatusError as e:
@@ -172,27 +201,40 @@ class RemoteAgentConnections:
     def _default_task_callback(self, event: TaskCallbackArg, card: AgentCard) -> Task:
         """Default callback to convert events to Task objects."""
         if isinstance(event, TaskStatusUpdateEvent):
-            return Task(
+            task = Task(
                 id=event.task_id,
                 context_id=event.context_id,
                 status=event.status,
-                history=[],
-                artifacts=[],
+                history=self.last_task.history if self.last_task else [],
+                artifacts=self.last_task.artifacts if self.last_task else [],
                 kind="task",
             )
         elif isinstance(event, Task):
-            return event
+            task = event
         elif isinstance(event, TaskArtifactUpdateEvent):
-            return Task(
+            status = (
+                self.last_task.status
+                if self.last_task and self.last_task.status
+                else TaskStatus(state=TaskState.completed)
+            )
+            task = Task(
                 id=event.task_id,
                 context_id=event.context_id,
-                artifacts=[event.artifact],
-                status=None,
-                history=[],
+                status=status,
+                history=self.last_task.history if self.last_task else [],
+                artifacts=(
+                    self.last_task.artifacts + [event.artifact]
+                    if self.last_task and self.last_task.artifacts
+                    else [event.artifact]
+                ),
                 kind="task",
             )
-        logger.warning(f"Unhandled event type in default callback: {type(event)}")
-        raise ValueError(f"Cannot process event type: {type(event)}")
+        else:
+            logger.warning(f"Unhandled event type in default callback: {type(event)}")
+            raise ValueError(f"Cannot process event type: {type(event)}")
+        logger.debug(f"Task callback returned: {task}")
+        self.last_task = task
+        return task
 
     async def close(self):
         await self.client.aclose()
