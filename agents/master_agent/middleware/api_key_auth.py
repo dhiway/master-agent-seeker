@@ -6,6 +6,7 @@ import os
 EXCLUDED_PATHS = {
     "/.well-known/agent-card.json",
     "/.well-known/agent.json",
+    "/api/v1/webhook/health",
 }
 
 
