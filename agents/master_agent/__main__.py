@@ -26,6 +26,8 @@ from master_agent.agent import create_master_agent
 from master_agent.agent_executor import MasterAdkAgentExecutor
 from master_agent.middleware.api_key_auth import APIKeyAuthMiddleware
 from master_agent.webhook.routes import routes as webhook_routes
+from master_agent.utils.twilio_handler import TwilioCallAPI
+from master_agent.webhook.handlers import set_executor, set_twilio_api
 from config import API_KEY
 from config import (
     A2A_MASTER_AGENT_PORT,
@@ -36,23 +38,18 @@ from config import (
     A2A_AUTH_ENABLED,
 )
 
-# In the main file
+
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
 log_level = os.getenv("LOG_LEVEL", "INFO").upper()
-
 numeric_level = getattr(logging, log_level, logging.INFO)
-
 logger = logging.getLogger(__name__)
 logger.setLevel(numeric_level)
-
 ch = logging.StreamHandler()
 ch.setLevel(numeric_level)
-
 logger.addHandler(ch)
 
-# Load environment variables from .env file
 load_dotenv()
 
 
@@ -151,6 +148,9 @@ def main(host: str, port: int) -> None:
             agent_executor = MasterAdkAgentExecutor(
                 agent=adk_agent, agent_card=agent_card, runner=runner
             )
+            set_executor(agent_executor)
+            twilio_api = TwilioCallAPI()
+            set_twilio_api(twilio_api)
             request_handler = DefaultRequestHandler(
                 agent_executor=agent_executor, task_store=InMemoryTaskStore()
             )
