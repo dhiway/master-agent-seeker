@@ -275,9 +275,12 @@ async def handle_whatsapp(request: Request) -> str:
             )
             return twilio_response.to_xml()
 
-        if text_message.lower() in ["yes", "call", "हाँ", "ha", "haan"]:
+        if text_message.lower() in ["call", "हाँ", "ha", "haan"]:
             try:
-                webhook_url = f"{request.url_root.rstrip('/')}/api/v1/webhook/voice"
+                # Use base_url instead of url_root
+                webhook_url = (
+                    f"{str(request.base_url).rstrip('/')}/api/v1/webhook/voice"
+                )
                 call_sid = twilio_api.make_call(sender_number, webhook_url)
                 call_session.call_sid = call_sid
                 call_session.status = "call_initiated"
