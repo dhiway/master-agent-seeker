@@ -200,7 +200,6 @@ async def send_to_master_agent(message_text: str, context_id: str, task_id: str)
                             break
                 if response_text:
                     break
-
         await producer_task
 
         if not response_text:
@@ -213,7 +212,14 @@ async def send_to_master_agent(message_text: str, context_id: str, task_id: str)
         logger.error(f"Error in executor: {e}\n{traceback.format_exc()}")
         return "Sorry, an error occurred."
     finally:
-        await queue_manager.close(task_id)
+        try:
+            logger.debug(f"Closing queue for task_id={task_id}")
+            await asyncio.wait_for(queue_manager.close(task_id), timeout=10)
+            logger.debug("Queue closed successfully")
+        except asyncio.TimeoutError:
+            logger.warning(f"Timeout closing queue for task_id={task_id}")
+        except Exception as e:
+            logger.error(f"Error closing queue: {e}\n{traceback.format_exc()}")
 
 
 async def handle_whatsapp(request: Request) -> str:
@@ -316,7 +322,6 @@ async def handle_whatsapp(request: Request) -> str:
                 "timestamp": datetime.now().isoformat(),
             }
         )
-
         call_session.language = (
             _detect_language_from_text(text_message)
             if call_session.language == "en-IN"
