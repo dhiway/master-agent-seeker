@@ -12,7 +12,6 @@ from master_agent.webhook.handlers import (
 
 async def webhook_event(request: Request):
     data = await request.json()
-    result = "ok"
     result = await handle_event(data)
     return JSONResponse(result)
 
