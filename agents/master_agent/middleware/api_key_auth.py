@@ -7,6 +7,8 @@ EXCLUDED_PATHS = {
     "/.well-known/agent-card.json",
     "/.well-known/agent.json",
     "/api/v1/webhook/health",
+    "/api/v1/webhook/whatsapp",
+    "/api/v1/webhook/call-status",
 }
 
 
