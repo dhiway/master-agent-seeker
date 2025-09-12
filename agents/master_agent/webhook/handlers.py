@@ -82,11 +82,15 @@ def _norm(n: str) -> str:
 
 async def send_to_master_agent(message_text: str, context_id: str, task_id: str) -> str:
     """Send a message to the Master Agent and return the response."""
-    print("functioned called")
+    logger.debug(
+        f"[send_to_master_agent] called with task_id={task_id}, context_id={context_id}"
+    )
+
     if not executor:
-        logger.error("Executor not set")
+        logger.error("[send_to_master_agent] Executor not set")
         return "Sorry, the system is not properly initialized."
 
+    # Build the message
     message = Message(
         role=Role.user,
         parts=[TextPart(text=message_text)],
@@ -105,14 +109,12 @@ async def send_to_master_agent(message_text: str, context_id: str, task_id: str)
             "current_task": None,
         },
     )()
-    logger.debug(
-        f"Created RequestContext: task_id={task_id}, context_id={context_id}, message_text={message_text}"
-    )
+    logger.debug(f"[send_to_master_agent] Created RequestContext: {request.__dict__}")
 
     event_queue = await queue_manager.create_or_tap(task_id)
     if not event_queue:
         event_queue = EventQueue()
-        logger.debug(f"Created new EventQueue for task_id={task_id}")
+        logger.debug(f"[send_to_master_agent] Created fresh EventQueue for {task_id}")
 
     try:
         task_manager = TaskManager(
@@ -122,12 +124,16 @@ async def send_to_master_agent(message_text: str, context_id: str, task_id: str)
             initial_message=message,
         )
         result_aggregator = ResultAggregator(task_manager)
+
         producer_task = asyncio.create_task(executor.execute(request, event_queue))
         consumer = EventConsumer(event_queue)
 
         response_text = None
+
         async for event in result_aggregator.consume_and_emit(consumer):
-            logger.debug(f"Received event: kind={event.kind}, event={event}")
+            logger.debug(
+                f"[send_to_master_agent] Event received: kind={event.kind}, event={event}"
+            )
             if (
                 event.kind == "artifact-update"
                 and hasattr(event, "artifact")
@@ -141,39 +147,49 @@ async def send_to_master_agent(message_text: str, context_id: str, task_id: str)
                 if parts:
                     response_text = "\n".join(parts)
                     logger.debug(
-                        f"Extracted response from artifact-update: {response_text}"
+                        f"[send_to_master_agent] Extracted response: {response_text}"
                     )
                     break
 
-        logger.debug("Awaiting producer_task")
+        logger.debug("[send_to_master_agent] Awaiting producer_task...")
         await producer_task
-        logger.debug("Producer task completed")
+        logger.debug("[send_to_master_agent] Producer task completed")
 
         if not response_text:
-            logger.debug("No response extracted from events")
+            logger.debug(
+                "[send_to_master_agent] No response from events, using fallback"
+            )
             response_text = "Hi, I am here to help you with your job search. How can I assist you today?"
 
-        logger.debug(f"Returning response: {response_text}")
         return response_text
 
     except Exception as e:
-        logger.error(f"Error in executor: {e}\n{traceback.format_exc()}")
+        logger.error(
+            f"[send_to_master_agent] Error in executor: {e}\n{traceback.format_exc()}"
+        )
         return "Sorry, an error occurred."
     finally:
+        # Safe queue cleanup
         try:
-            logger.debug(f"Closing queue for task_id={task_id}")
-            await asyncio.wait_for(queue_manager.close(task_id), timeout=10)
-            logger.debug("Queue closed successfully")
+            logger.debug(f"[send_to_master_agent] Closing queue for task_id={task_id}")
+            await asyncio.wait_for(queue_manager.close(task_id), timeout=5)
+            logger.debug(
+                f"[send_to_master_agent] Queue closed successfully for {task_id}"
+            )
         except asyncio.TimeoutError:
-            logger.warning(f"Timeout closing queue for task_id={task_id}")
+            logger.warning(
+                f"[send_to_master_agent] Timeout closing queue for {task_id}"
+            )
         except Exception as e:
-            logger.error(f"Error closing queue: {e}\n{traceback.format_exc()}")
+            logger.error(
+                f"[send_to_master_agent] Error closing queue for {task_id}: {e}"
+            )
 
 
 async def handle_whatsapp(request: Request) -> str:
     """Handle incoming WhatsApp messages and return a response."""
     if not twilio_api:
-        logger.error("Twilio API not initialized")
+        logger.error("[handle_whatsapp] Twilio API not initialized")
         return (
             MessagingResponse().message("System error: Twilio not initialized").to_xml()
         )
@@ -184,13 +200,14 @@ async def handle_whatsapp(request: Request) -> str:
     sender_number = form_data.get("From", "Unknown")
 
     logger.info(
-        f"Received WhatsApp message from {sender_number}: {text_message[:50]}..."
+        f"[handle_whatsapp] Received WhatsApp message from {sender_number}: {text_message[:50]}..."
     )
 
     if not text_message:
         twilio_response.message("Hello! How can I assist you today?")
         return twilio_response.to_xml()
 
+    # Session and call setup
     session_id = f"whatsapp_{_norm(sender_number)}"
     call_session = CallSession(
         call_sid=f"whatsapp_{session_id}",
@@ -202,10 +219,14 @@ async def handle_whatsapp(request: Request) -> str:
         response_text = await send_to_master_agent(
             text_message, call_session.session_id, call_session.call_sid
         )
-        logger.debug(f"Sending response: {response_text}")
+        logger.debug(
+            f"[handle_whatsapp] Sending response back to Twilio: {response_text}"
+        )
         twilio_response.message(response_text)
     except Exception as e:
-        logger.error(f"Error processing message: {e}\n{traceback.format_exc()}")
+        logger.error(
+            f"[handle_whatsapp] Error processing message: {e}\n{traceback.format_exc()}"
+        )
         twilio_response.message(
             "Sorry, an error occurred while processing your request."
         )
