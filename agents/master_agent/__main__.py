@@ -6,7 +6,7 @@ import click
 import uvicorn
 import asyncio
 import signal
-from master_agent.agent import RoutingAgent
+from .agent import RoutingAgent
 from a2a.server.apps import A2AStarletteApplication
 from a2a.server.request_handlers import DefaultRequestHandler
 from a2a.server.tasks import InMemoryTaskStore
