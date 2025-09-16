@@ -153,9 +153,15 @@ class DemoADKAgentExecutor:
                                 if task_status == TaskState.input_required
                                 else task_status
                             ),
-                            final=(task_status == TaskState.completed),
+                            final=(
+                                task_status
+                                in (TaskState.completed, TaskState.input_required)
+                            ),
                         )
-                        if task_status == TaskState.completed:
+                        if task_status in (
+                            TaskState.completed,
+                            TaskState.input_required,
+                        ):
                             break
                     else:
                         intermediate_parts = [
@@ -254,9 +260,15 @@ class DemoADKAgentExecutor:
                                 if task_status == TaskState.input_required
                                 else task_status
                             ),
-                            final=(task_status == TaskState.completed),
+                            final=(
+                                task_status
+                                in (TaskState.completed, TaskState.input_required)
+                            ),
                         )
-                        if task_status == TaskState.completed:
+                        if task_status in (
+                            TaskState.completed,
+                            TaskState.input_required,
+                        ):
                             break
                     else:
                         intermediate_parts = [
