@@ -22,37 +22,20 @@ from master_agent.remote_agent_connection import (
     TaskUpdateCallback,
 )
 import logging
-from dotenv import load_dotenv
 from google.adk import Agent
 from google.adk.agents.callback_context import CallbackContext
 from google.adk.agents.readonly_context import ReadonlyContext
 from google.adk.tools.tool_context import ToolContext
 from config import SUB_AGENT_URLS, MASTER_AGENT_MODEL
-import os
 
-load_dotenv()
-log_level = os.getenv("LOG_LEVEL", "INFO").upper()
-
-numeric_level = getattr(logging, log_level, logging.INFO)
-
+# Logging configuration
 logger = logging.getLogger(__name__)
-logger.setLevel(numeric_level)
-
-ch = logging.StreamHandler()
-ch.setLevel(numeric_level)
-formatter = logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
-ch.setFormatter(formatter)
-
-logger.addHandler(ch)
 
 
 async def convert_part(part: Part, tool_context: ToolContext) -> str:
     """Convert a part to text. Only text parts are supported."""
     logger.debug(f"Processing part: {part}")
-
     actual = getattr(part, "root", part)
-
-    # Handle ADK / A2A style parts
     if hasattr(actual, "kind") and actual.kind == "text" and hasattr(actual, "text"):
         logger.debug(f"Extracted text from TextPart: {actual.text}")
         return actual.text
@@ -62,7 +45,6 @@ async def convert_part(part: Part, tool_context: ToolContext) -> str:
     if hasattr(actual, "text"):
         logger.debug(f"Extracted text from fallback: {actual.text}")
         return actual.text
-
     logger.warning(f"Unknown part structure: {part}")
     return f"Unknown part structure: {part}"
 
@@ -136,7 +118,6 @@ class RoutingAgent:
             logger.info(
                 f"Initialized {len(self.cards)} remote agents: {list(self.cards.keys())}"
             )
-
         agent_info = [
             json.dumps(agent_detail_dict)
             for agent_detail_dict in self.list_remote_agents()
@@ -195,9 +176,9 @@ class RoutingAgent:
             return []
         remote_agent_info = []
         for card in self.cards.values():
-            logging.info("=" * 100)
-            logging.info(f"Found agent card: {card.model_dump(exclude_none=True)}")
-            logging.info("=" * 100)
+            logger.info("=" * 100)
+            logger.info(f"Found agent card: {card.model_dump(exclude_none=True)}")
+            logger.info("=" * 100)
             remote_agent_info.append(
                 {"name": card.name, "description": card.description}
             )
@@ -223,9 +204,7 @@ class RoutingAgent:
         ):
             task_id = None
             state["task_id"] = None
-            state["context_id"] = (
-                None  # Optionally reset context_id to start a fresh session
-            )
+            state["context_id"] = None
             state["session_active"] = True
             logger.debug(
                 f"Reset session for agent {agent_name}: task_id and context_id cleared"
@@ -372,26 +351,33 @@ class RoutingAgent:
             logger.debug(f"Cleared session for agent {agent_name} on task completion")
 
         response_parts = []
-        if task.status.message:
+        # Only include the latest artifact for input-required state to match sub-agent behavior
+        if task.status.state == TaskState.input_required and task.artifacts:
+            latest_artifact = task.artifacts[-1]  # Get the most recent artifact
+            converted = await convert_parts(latest_artifact.parts, tool_context)
+            logger.debug(f"Converted latest artifact parts: {converted}")
+            response_parts.extend(converted)
+        elif task.status.message:
             converted = await convert_parts(task.status.message.parts, tool_context)
             logger.debug(f"Converted status message parts: {converted}")
             response_parts.extend(converted)
-        if task.artifacts:
+        elif task.artifacts:
+            # For completed tasks, include all artifacts if needed
             for artifact in task.artifacts:
                 converted = await convert_parts(artifact.parts, tool_context)
                 logger.debug(f"Converted artifact parts: {converted}")
                 response_parts.extend(converted)
-        # Fallback to client.last_task.artifacts if task.artifacts is empty and task is completed
+        # Fallback to client.last_task.artifacts only for completed tasks
         if (
             not response_parts
             and task.status.state == TaskState.completed
             and client.last_task
             and client.last_task.artifacts
         ):
-            for artifact in client.last_task.artifacts:
-                converted = await convert_parts(artifact.parts, tool_context)
-                logger.debug(f"Converted last_task artifact parts: {converted}")
-                response_parts.extend(converted)
+            latest_artifact = client.last_task.artifacts[-1]
+            converted = await convert_parts(latest_artifact.parts, tool_context)
+            logger.debug(f"Converted last_task artifact parts: {converted}")
+            response_parts.extend(converted)
 
         try:
             state_dict = dict(state)

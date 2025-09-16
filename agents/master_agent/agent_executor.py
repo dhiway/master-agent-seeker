@@ -5,29 +5,17 @@ from a2a.server.agent_execution import AgentExecutor, RequestContext
 from a2a.server.events import EventQueue
 from a2a.server.tasks import TaskUpdater
 from a2a.types import AgentCard, TaskState, TextPart, Message, Role
-from a2a.utils.errors import ServerError
 from google.adk.agents import Agent
 from google.adk.runners import Runner
 from google.genai import types as adk_types
-import json
 from master_agent.agent import RoutingAgent
+
+# Logging configuration
+logger = logging.getLogger(__name__)
 
 DEFAULT_USER_ID = os.getenv(
     "MASTER_AGENT_USER_ID", f"a2a_master_agent_{uuid.uuid4().hex}"
 )
-log_level = os.getenv("LOG_LEVEL", "INFO").upper()
-
-numeric_level = getattr(logging, log_level, logging.INFO)
-
-logger = logging.getLogger(__name__)
-logger.setLevel(numeric_level)
-
-ch = logging.StreamHandler()
-ch.setLevel(numeric_level)
-formatter = logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
-ch.setFormatter(formatter)
-
-logger.addHandler(ch)
 
 
 def extract_parts(event):
@@ -37,7 +25,6 @@ def extract_parts(event):
         # Direct text
         if getattr(part, "text", None):
             results.append(TextPart(text=part.text))
-
         # Function response
         elif getattr(part, "function_response", None):
             resp = part.function_response.response
@@ -56,6 +43,7 @@ class MasterAdkAgentExecutor:
         self._card = agent_card
         self.runner = runner
         self.session_service = runner.session_service
+        self.processed_event_ids = set()  # Track processed event IDs
 
     async def execute(self, context: RequestContext, event_queue: EventQueue):
         task_id = context.task_id or str(uuid.uuid4())
@@ -76,7 +64,7 @@ class MasterAdkAgentExecutor:
             raise ValueError("No valid text parts provided in the message.")
 
         user_content = adk_types.UserContent(parts=user_input_parts)
-        _session = await self._ensure_adk_session(session_id)
+        session = await self._ensure_adk_session(session_id)
 
         try:
             async for event in self.runner.run_async(
@@ -84,6 +72,12 @@ class MasterAdkAgentExecutor:
                 session_id=session_id,
                 new_message=user_content,
             ):
+                event_id = getattr(event, "id", None)
+                if event_id in self.processed_event_ids:
+                    logger.debug(f"Skipping duplicate event: {event_id}")
+                    continue
+                if event_id:
+                    self.processed_event_ids.add(event_id)
                 logger.debug(f"Processing event: {event}")
                 if event.is_final_response():
                     final_parts = extract_parts(event)
@@ -94,7 +88,6 @@ class MasterAdkAgentExecutor:
                     if actions and getattr(actions, "state_delta", None):
                         state_delta = actions.state_delta
                         logger.debug(f"State delta: {state_delta}")
-
                         if state_delta.get("session_active", False):
                             task_status = TaskState.input_required
                         else:
@@ -102,15 +95,14 @@ class MasterAdkAgentExecutor:
 
                     await updater.add_artifact(final_parts)
                     await updater.update_status(
-                        (
-                            TaskState.input_required
-                            if task_status == TaskState.input_required
-                            else task_status
+                        task_status,
+                        final=(
+                            task_status
+                            in (TaskState.completed, TaskState.input_required)
                         ),
-                        final=(task_status == TaskState.input_required),
                     )
-                    logger.debug("Final task_status: %s", task_status)
-                    if task_status == TaskState.completed:
+                    logger.debug(f"Final task_status: {task_status}")
+                    if task_status in (TaskState.completed, TaskState.input_required):
                         break
                 else:
                     intermediate_parts = [
@@ -125,7 +117,6 @@ class MasterAdkAgentExecutor:
                     )
         except Exception as e:
             logger.error(f"Error running ADK runner: {str(e)}", exc_info=True)
-
             error_message = Message(
                 message_id=str(uuid.uuid4()),
                 role=Role.agent,
@@ -135,9 +126,11 @@ class MasterAdkAgentExecutor:
             )
             logger.debug(f"Constructed error message: {error_message}")
             await updater.failed(error_message)
+        finally:
+            self.processed_event_ids.clear()
 
     async def cancel(self, context: RequestContext, event_queue: EventQueue):
-        raise ValueError("Cancellation not implemented for general_assistant.")
+        raise ValueError("Cancellation not implemented for master agent.")
 
     async def _ensure_adk_session(self, session_id: str):
         session = await self.session_service.get_session(
