@@ -22,7 +22,8 @@ logger.debug("Logger initialized for handlers.py with level DEBUG")
 
 async def handle_event(data: dict):
     logger.info(f"Webhook received: {data}")
-    # TODO:  webhook processing logic here
+
+    # TODO: webhook processing logic here
     return {"status": "processed", "received_data": data}
 
 
@@ -116,6 +117,8 @@ async def send_to_master_agent(message_text: str, context_id: str, task_id: str)
         event_queue = EventQueue()
         logger.debug(f"[send_to_master_agent] Created fresh EventQueue for {task_id}")
 
+    producer_task = None
+    consumer = None
     try:
         task_manager = TaskManager(
             task_id=task_id,
@@ -130,6 +133,7 @@ async def send_to_master_agent(message_text: str, context_id: str, task_id: str)
 
         response_text = None
 
+        # Consume events until artifact or end
         async for event in result_aggregator.consume_and_emit(consumer):
             logger.debug(
                 f"[send_to_master_agent] Event received: kind={event.kind}, event={event}"
@@ -151,6 +155,24 @@ async def send_to_master_agent(message_text: str, context_id: str, task_id: str)
                     )
                     break
 
+        # Drain remaining events to empty the queue (satisfy join())
+        logger.debug(f"[send_to_master_agent] Draining remaining events for {task_id}")
+        drained_count = 0
+        try:
+            async for _ in result_aggregator.consume_and_emit(consumer):
+                drained_count += 1
+                if drained_count > 10:  # Safety limit to avoid infinite loop
+                    logger.warning(
+                        f"[send_to_master_agent] Drained {drained_count} extra events; stopping."
+                    )
+                    break
+        except StopAsyncIteration:
+            pass  # Expected end of iteration
+        logger.debug(
+            f"[send_to_master_agent] Drained {drained_count} remaining events."
+        )
+
+        # Await producer
         logger.debug("[send_to_master_agent] Awaiting producer_task...")
         await producer_task
         logger.debug("[send_to_master_agent] Producer task completed")
@@ -169,16 +191,26 @@ async def send_to_master_agent(message_text: str, context_id: str, task_id: str)
         )
         return "Sorry, an error occurred."
     finally:
-        # Safe queue cleanup
+        # Cancel producer if still pending
+        if producer_task and not producer_task.done():
+            producer_task.cancel()
+            try:
+                await producer_task
+            except asyncio.CancelledError:
+                pass
+
+        # Safe queue cleanup with shorter timeout
         try:
             logger.debug(f"[send_to_master_agent] Closing queue for task_id={task_id}")
-            await asyncio.wait_for(queue_manager.close(task_id), timeout=5)
+            await asyncio.wait_for(
+                queue_manager.close(task_id), timeout=2.0
+            )  # Reduced from 5s
             logger.debug(
                 f"[send_to_master_agent] Queue closed successfully for {task_id}"
             )
         except asyncio.TimeoutError:
             logger.warning(
-                f"[send_to_master_agent] Timeout closing queue for {task_id}"
+                f"[send_to_master_agent] Timeout closing queue for {task_id} (may leave pending tasks)"
             )
         except Exception as e:
             logger.error(
@@ -209,15 +241,17 @@ async def handle_whatsapp(request: Request) -> str:
 
     # Session and call setup
     session_id = f"whatsapp_{_norm(sender_number)}"
+    call_sid = f"whatsapp_{session_id}"  # Consistent with voice
     call_session = CallSession(
-        call_sid=f"whatsapp_{session_id}",
+        call_sid=call_sid,
         session_id=session_id,
         phone_number=sender_number,
     )
+    active_calls[call_sid] = call_session  # Track in active_calls for shared state
 
     try:
         response_text = await send_to_master_agent(
-            text_message, call_session.session_id, call_session.call_sid
+            text_message, call_session.session_id, call_sid
         )
         logger.debug(
             f"[handle_whatsapp] Sending response back to Twilio: {response_text}"
@@ -230,6 +264,10 @@ async def handle_whatsapp(request: Request) -> str:
         twilio_response.message(
             "Sorry, an error occurred while processing your request."
         )
+    finally:
+        # Update session status
+        if call_sid in active_calls:
+            active_calls[call_sid].status = "message_processed"
 
     return twilio_response.to_xml()
 
@@ -359,13 +397,16 @@ async def process_speech(request: Request) -> str:
     response_text = await send_to_master_agent(
         speech_result, call_session.session_id, call_sid
     )
-    call_session.conversation_history.append(
-        {
-            "user_input": speech_result,
-            "agent_response": response_text,
-            "timestamp": datetime.now().isoformat(),
-        }
-    )
+
+    # Check if session still active before appending
+    if call_sid in active_calls:
+        call_session.conversation_history.append(
+            {
+                "user_input": speech_result,
+                "agent_response": response_text,
+                "timestamp": datetime.now().isoformat(),
+            }
+        )
 
     response = VoiceResponse()
     response.say(response_text, voice=voice_id, language=lang)
