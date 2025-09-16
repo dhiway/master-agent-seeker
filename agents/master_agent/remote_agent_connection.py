@@ -17,25 +17,11 @@ from a2a.types import (
     TaskState,
 )
 import logging
-import os
 import asyncio
 from config import A2A_AUTH_ENABLED, SUB_AGENT_KEYS
-from dotenv import load_dotenv
 
-load_dotenv()
-log_level = os.getenv("LOG_LEVEL", "INFO").upper()
-
-numeric_level = getattr(logging, log_level, logging.INFO)
-
+# Logging configuration
 logger = logging.getLogger(__name__)
-logger.setLevel(numeric_level)
-
-ch = logging.StreamHandler()
-ch.setLevel(numeric_level)
-formatter = logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
-ch.setFormatter(formatter)
-
-logger.addHandler(ch)
 
 TaskCallbackArg = Task | TaskStatusUpdateEvent | TaskArtifactUpdateEvent
 TaskUpdateCallback = Callable[[TaskCallbackArg, AgentCard], Task]
@@ -48,7 +34,7 @@ class RemoteAgentConnections:
         self.card = agent_card
         self.pending_tasks = set()
         self.api_key = None
-        self.last_task = None  # Store the last Task for accumulation
+        self.last_task = None
         if A2A_AUTH_ENABLED:
             normalized_url = agent_url.rstrip("/")
             self.api_key = SUB_AGENT_KEYS.get(normalized_url)
@@ -97,7 +83,6 @@ class RemoteAgentConnections:
                             SendStreamingMessageRequest(id=request_id, params=request)
                         ):
                             logger.debug(f"Streaming response: {response}")
-                            logger.debug("=======")
                             if not response.root.result:
                                 logger.error(
                                     f"Streaming error: code={response.root.error.code}, message={response.root.error.message}"
